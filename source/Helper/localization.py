@@ -37,6 +37,11 @@ def localized_fields(fields):
 
 
 def restore_fields(event):
-    translations = event.get("localizations", {}).get("ru", {})
-    return {key: Message(value, translations[key]) if key in translations and isinstance(value, str)
-            and isinstance(translations[key], str) else value for key, value in event.items()}
+    localized = event.get("localizations")
+    if not isinstance(localized, dict) or not isinstance(localized.get("ru"), dict):
+        return event
+    result = event.copy()
+    for key, translation in localized["ru"].items():
+        if isinstance(event.get(key), str) and isinstance(translation, str):
+            result[key] = Message(event[key], translation)
+    return result

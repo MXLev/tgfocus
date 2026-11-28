@@ -128,7 +128,11 @@ class ConfigStore:
             self.load_failed = True
             raise StorageError(msg("Could not read TGFocus settings.")) from None
         try:
-            result = normalize_config(json.loads(raw))
+            saved = json.loads(raw)
+            if isinstance(saved, dict) and "keywords" not in saved:
+                # Older files could rely on the original implicit Russian rules.
+                saved["keywords"] = ["срочно", "позвони", "перезвони", "нужна помощь", "экстренно"]
+            result = normalize_config(saved)
         except Exception:
             self.load_failed = True
             raise StorageError(msg("Could not read TGFocus settings. The original file was preserved.")) from None

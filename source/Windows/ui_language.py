@@ -16,7 +16,8 @@ current = "en"
 def read_language(directory):
     try:
         with (Path(directory) / "language").open("rb") as stream:
-            return "ru" if stream.read(8).strip() == b"ru" else "en"
+            data = stream.read(8)
+            return "ru" if len(data) < 8 and data.strip() == b"ru" else "en"
     except OSError:
         return "en"
 

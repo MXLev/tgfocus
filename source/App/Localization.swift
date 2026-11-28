@@ -9,7 +9,7 @@ enum AppLanguage: String {
     static func read(from file: URL?) -> AppLanguage {
         guard let file, let handle = try? FileHandle(forReadingFrom: file) else { return .english }
         defer { try? handle.close() }
-        let data = handle.readData(ofLength: 8)
+        guard let data = try? handle.read(upToCount: 8), data.count < 8 else { return .english }
         return AppLanguage(rawValue: String(decoding: data, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)) ?? .english
     }

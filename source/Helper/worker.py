@@ -530,7 +530,9 @@ class Worker:
                 await self.stop_monitor()
                 try:
                     if not self.client or await asyncio.wait_for(self.client.log_out(), timeout=15) is not True:
-                        emit("error", message=msg("Could not revoke this Telegram session. Your sign-in details are saved. Check your connection and try again, or end the session in Telegram → Devices."), recoverable=True)
+                        emit("error", message=msg(
+                            "Could not revoke this Telegram session. Your sign-in details are saved. Check your connection "
+                            "and try again, or end the session in Telegram → Devices."), recoverable=True)
                         return True
                     await self.close_client()
                     emit("loggedOut")

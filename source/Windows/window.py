@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ui_language
-from ui_language import msg, shown, tr
+from ui_language import shown, tr
 from static_texts import StaticTexts
 
 import json
@@ -228,7 +228,9 @@ class SettingsWindow(QMainWindow):
         startup.addWidget(self.startup_checkbox)
         self.startup_status = paragraph("")
         startup.addWidget(self.startup_status)
-        startup.addWidget(paragraph("Off by default. At sign-in, TGFocus starts in the tray with your saved settings. Windows also has its own startup switch."))
+        startup.addWidget(paragraph(
+            "Off by default. At sign-in, TGFocus starts in the tray with your saved settings. Windows also "
+            "has its own startup switch."))
         self.startup_settings = QPushButton("Open Windows startup settings")
         self.startup_settings.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("ms-settings:startupapps")))
         startup.addWidget(self.startup_settings)
@@ -243,9 +245,18 @@ class SettingsWindow(QMainWindow):
                                        "windowsFocusAutomation", auto)
         self.focus_status = paragraph("")
         auto.addWidget(self.focus_status)
-        auto.addWidget(paragraph("With the main filter enabled, automatic mode delivers notifications only while Do not disturb is on. TGFocus reads the initial state, listens for Windows changes through WNF, and checks again before showing a priority notification."))
-        auto.addWidget(paragraph("WNF is an undocumented Windows interface and can change after a system update. Delivery pauses if its state is unknown. Windows Focus sessions are separate from Do not disturb. You can always switch to manual mode."))
-        auto.addWidget(paragraph("If Telegram also shows notifications, you may see duplicates. Allow TGFocus in Windows priority notifications and mute Telegram during Do not disturb. In manual mode, turn TGFocus off when leaving Do not disturb."))
+        auto.addWidget(paragraph(
+            "With the main filter enabled, automatic mode delivers notifications only while Do not disturb "
+            "is on. TGFocus reads the initial state, listens for Windows changes through WNF, and checks "
+            "again before showing a priority notification."))
+        auto.addWidget(paragraph(
+            "WNF is an undocumented Windows interface and can change after a system update. Delivery pauses "
+            "if its state is unknown. Windows Focus sessions are separate from Do not disturb. You can "
+            "always switch to manual mode."))
+        auto.addWidget(paragraph(
+            "If Telegram also shows notifications, you may see duplicates. Allow TGFocus in Windows "
+            "priority notifications and mute Telegram during Do not disturb. In manual mode, turn TGFocus "
+            "off when leaving Do not disturb."))
         notifications = self._group("Windows notifications", layout)
         self.notification_status = paragraph("")
         notifications.addWidget(self.notification_status)
@@ -258,9 +269,15 @@ class SettingsWindow(QMainWindow):
         test = QPushButton("Test Windows notification")
         test.clicked.connect(self.controller.test_notification)
         notifications.addWidget(test)
-        notifications.addWidget(paragraph("At launch, TGFocus creates its own Start menu shortcut. Turn off Do not disturb and send a test. Reopen Windows notification settings and allow banners for TGFocus. Under Set priority notifications → Add apps, add TGFocus and leave Telegram out. Turn Do not disturb back on and repeat the test."))
+        notifications.addWidget(paragraph(
+            "At launch, TGFocus creates its own Start menu shortcut. Turn off Do not disturb and send a "
+            "test. Reopen Windows notification settings and allow banners for TGFocus. Under Set priority "
+            "notifications → Add apps, add TGFocus and leave Telegram out. Turn Do not disturb back on and "
+            "repeat the test."))
         history = self._group("Recent decisions (message text is private)", layout)
-        history.addWidget(paragraph("The log includes allowed and suppressed messages without storing their text. Muted chats do not produce banners or go to AI."))
+        history.addWidget(paragraph(
+            "The log includes allowed and suppressed messages without storing their text. Muted chats do "
+            "not produce banners or go to AI."))
         self.counters = paragraph("")
         history.addWidget(self.counters)
         self.activities = QListWidget()
@@ -270,7 +287,10 @@ class SettingsWindow(QMainWindow):
 
     def _connection(self):
         layout = self._page("connection", "Connection")
-        layout.addWidget(paragraph("Get your own API ID and API Hash at my.telegram.org/apps. TGFocus uses a separate Telegram session. Windows protects your keys and session. Login codes and passwords are not saved. Leave both fields empty to reconnect with saved keys, or enter both to replace them."))
+        layout.addWidget(paragraph(
+            "Get your own API ID and API Hash at my.telegram.org/apps. TGFocus uses a separate Telegram "
+            "session. Windows protects your keys and session. Login codes and passwords are not saved. "
+            "Leave both fields empty to reconnect with saved keys, or enter both to replace them."))
         form = QFormLayout()
         self.api_id = QLineEdit()
         self.api_id.setPlaceholderText("Numeric API ID")
@@ -353,11 +373,15 @@ class SettingsWindow(QMainWindow):
         self.all_private = self._toggle("Allow all direct messages", "allPrivate", layout)
         self.allow_mentions = self._toggle("Notify me when I am mentioned in a group", "allowMentions", layout)
         self.allow_replies = self._toggle("Notify me about replies to my messages", "allowReplies", layout)
-        layout.addWidget(paragraph("Muted chats and topics always stay quiet. Telegram’s mute settings take precedence over priority contacts, mentions, exceptions and AI."))
+        layout.addWidget(paragraph(
+            "Muted chats and topics always stay quiet. Telegram’s mute settings take precedence over "
+            "priority contacts, mentions, exceptions and AI."))
         self.preview = self._toggle("Show message text in notifications", "showPreview", layout)
         self.sound = self._toggle("Play a sound for message notifications", "playSound", layout)
         keywords = self._group("Keywords used when AI is unavailable", layout)
-        keywords.addWidget(paragraph("Enter one word or phrase per line. Matches ignore case and treat Russian ё and е alike. “Urgent” does not match “nonurgent”. Add word forms separately."))
+        keywords.addWidget(paragraph(
+            "Enter one word or phrase per line. Matches ignore case and treat Russian ё and е alike. "
+            "“Urgent” does not match “nonurgent”. Add word forms separately."))
         self.keywords = QPlainTextEdit()
         self.keywords.setMaximumHeight(110)
         keywords.addWidget(self.keywords)
@@ -367,7 +391,9 @@ class SettingsWindow(QMainWindow):
         keywords.addWidget(save_words)
         self.people = self._rules_list("Priority contacts whose direct messages always pass locally", "people", layout)
         self.chats = self._rules_list("Group and channel exceptions", "chats", layout)
-        layout.addWidget(paragraph("Select a chat’s checkbox to check message priority with keywords or AI. Clear it to allow all messages from that chat. Telegram’s chat and topic mute settings take precedence."))
+        layout.addWidget(paragraph(
+            "Select a chat’s checkbox to check message priority with keywords or AI. Clear it to allow all "
+            "messages from that chat. Telegram’s chat and topic mute settings take precedence."))
         simulation = self._group("Test local rules", layout)
         row = QHBoxLayout()
         self.test_kind = QComboBox()
@@ -419,7 +445,11 @@ class SettingsWindow(QMainWindow):
 
     def _ai(self):
         layout = self._page("ai", "AI filter")
-        layout.addWidget(paragraph("AI is off by default. When enabled, the first 4,000 characters of an eligible message are sent to OpenRouter and its model provider, or directly to DeepSeek. The text can contain personal information. History, attachments, names and IDs are not added. Exclude sensitive chats below first."))
+        layout.addWidget(paragraph(
+            "AI is off by default. When enabled, the first 4,000 characters of an eligible message are sent "
+            "to OpenRouter and its model provider, or directly to DeepSeek. The text can contain personal "
+            "information. History, attachments, names and IDs are not added. Exclude sensitive chats below "
+            "first."))
         privacy = QPushButton("Privacy and provider policies")
         privacy.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(
             f"https://github.com/MXLev/tgfocus/blob/windows-v{VERSION}/PRIVACY.md")))
@@ -445,7 +475,9 @@ class SettingsWindow(QMainWindow):
         self.ai_limit.editingFinished.connect(lambda: self.controller.update_config({"aiHourlyLimit": self.ai_limit.value()}))
         form.addRow("Requests per hour", self.ai_limit)
         layout.addLayout(form)
-        layout.addWidget(paragraph("openrouter/free picks an available free model. Rates and limits depend on the service. Paid models use your balance. DeepSeek may charge for API use even when its web chat is free."))
+        layout.addWidget(paragraph(
+            "openrouter/free picks an available free model. Rates and limits depend on the service. Paid "
+            "models use your balance. DeepSeek may charge for API use even when its web chat is free."))
         self.ai_key = secret_field("API key for this provider")
         layout.addWidget(self.ai_key)
         row = QHBoxLayout()
@@ -476,20 +508,60 @@ class SettingsWindow(QMainWindow):
         self.ai_status = paragraph("")
         layout.addWidget(self.ai_status)
         self.ai_exclusions = self._rules_list("Never send to AI", "aiExcludedChats", layout)
-        layout.addWidget(paragraph("Excluded chats use local rules. Muted chats and topics never go to AI. Priority contacts and allowed mentions or replies pass locally. If AI fails or reaches its limit, TGFocus uses keywords and sends a silent notification when the connection fails. A request already sent cannot be recalled. Add priority contacts for emergency messages."))
+        layout.addWidget(paragraph(
+            "Excluded chats use local rules. Muted chats and topics never go to AI. Priority contacts and "
+            "allowed mentions or replies pass locally. If AI fails or reaches its limit, TGFocus uses "
+            "keywords and sends a silent notification when the connection fails. A request already sent "
+            "cannot be recalled. Add priority contacts for emergency messages."))
         layout.addStretch()
 
     def _guide(self):
         layout = self._page("guide", "Setup guide")
         steps = [
-            ("1. Start the app", "Extract the entire ZIP to a permanent folder and run TGFocus.exe. Keep the other files beside it. Python is included. Look for the tray icon near the clock or under the ^ arrow. Closing settings hides the window. Select Quit TGFocus in the tray to exit."),
-            ("2. Connect Telegram", "Get your API ID and API Hash at my.telegram.org/apps and enter them under Connection. For QR sign-in, open Telegram on your phone → Settings → Devices → Link Desktop Device. Scan the code, confirm and enter your two-step verification password if requested. TGFocus does not save the code or password. Keep your keys and session private."),
-            ("3. Set up your rules", "Add priority contacts, keywords and group or channel exceptions. Mentions and replies have separate switches. Telegram mute settings override exceptions. The rule test runs locally without AI and does not check Windows permissions."),
-            ("4. Allow Windows notifications", "Open Windows Settings → System → Notifications. TGFocus creates its Start menu shortcut at launch. Turn off Do not disturb and select Test Windows notification in Overview. Reopen Windows settings and allow notifications and banners for TGFocus. Under Set priority notifications → Add apps, add TGFocus and leave Telegram out. Turn Do not disturb on and test again. If TGFocus is missing, select Repair TGFocus registration in Overview and reopen Windows settings. Administrator access is not required. Telegram manages its own notifications independently."),
-            ("5. Choose how to control delivery", "By default, switch the filter on or off in the tray or Overview. For automatic mode, select Follow Windows Do not disturb (WNF) and enable the main filter. TGFocus reads the initial state, listens for Windows events and checks again before showing a banner. Delivery pauses if the state is unknown. WNF is an internal Windows interface and may change after an update. Reading it requires no administrator access or paid certificate. Test switching, schedules, wake from sleep and startup with Do not disturb already on. Check for duplicate banners. Windows Focus sessions have a separate status."),
-            ("6. Set up AI (optional)", "Exclude sensitive chats first. Choose a provider, model and plan, save your key, enable AI and test with a sample message. Messages are sent to the external provider under its terms. Local rules take over if AI fails. AI and automation can be used independently."),
-            ("7. Test with real messages", "The main filter is off on a new installation. Turn it on and ask someone to send a matching message. Check that a banner appears and opens Telegram. Try an ordinary message, a muted chat and the filter switched off. TGFocus cannot process new messages while offline, asleep or after quitting. This Windows build is a prerelease."),
-            ("8. Set up automatic startup (optional)", "After the first connection, TGFocus offers to start when you sign in. The checkbox is clear by default. You can change this later under Overview → Start with Windows. Open Windows startup settings to check Windows’ own switch. At sign-in the app runs in the tray. If you move the folder, select Update the path to this copy of TGFocus. Clear the startup checkbox before deleting the app folder to remove its startup entry."),
+            ("1. Start the app",
+                "Extract the entire ZIP to a permanent folder and run TGFocus.exe. Keep the other files beside "
+                "it. Python is included. Look for the tray icon near the clock or under the ^ arrow. Closing "
+                "settings hides the window. Select Quit TGFocus in the tray to exit."),
+            ("2. Connect Telegram",
+                "Get your API ID and API Hash at my.telegram.org/apps and enter them under Connection. For QR "
+                "sign-in, open Telegram on your phone → Settings → Devices → Link Desktop Device. Scan the "
+                "code, confirm and enter your two-step verification password if requested. TGFocus does not "
+                "save the code or password. Keep your keys and session private."),
+            ("3. Set up your rules",
+                "Add priority contacts, keywords and group or channel exceptions. Mentions and replies have "
+                "separate switches. Telegram mute settings override exceptions. The rule test runs locally "
+                "without AI and does not check Windows permissions."),
+            ("4. Allow Windows notifications",
+                "Open Windows Settings → System → Notifications. TGFocus creates its Start menu shortcut at "
+                "launch. Turn off Do not disturb and select Test Windows notification in Overview. Reopen "
+                "Windows settings and allow notifications and banners for TGFocus. Under Set priority "
+                "notifications → Add apps, add TGFocus and leave Telegram out. Turn Do not disturb on and test "
+                "again. If TGFocus is missing, select Repair TGFocus registration in Overview and reopen "
+                "Windows settings. Administrator access is not required. Telegram manages its own notifications "
+                "independently."),
+            ("5. Choose how to control delivery",
+                "By default, switch the filter on or off in the tray or Overview. For automatic mode, select "
+                "Follow Windows Do not disturb (WNF) and enable the main filter. TGFocus reads the initial "
+                "state, listens for Windows events and checks again before showing a banner. Delivery pauses if "
+                "the state is unknown. WNF is an internal Windows interface and may change after an update. "
+                "Reading it requires no administrator access or paid certificate. Test switching, schedules, "
+                "wake from sleep and startup with Do not disturb already on. Check for duplicate banners. "
+                "Windows Focus sessions have a separate status."),
+            ("6. Set up AI (optional)",
+                "Exclude sensitive chats first. Choose a provider, model and plan, save your key, enable AI and "
+                "test with a sample message. Messages are sent to the external provider under its terms. Local "
+                "rules take over if AI fails. AI and automation can be used independently."),
+            ("7. Test with real messages",
+                "The main filter is off on a new installation. Turn it on and ask someone to send a matching "
+                "message. Check that a banner appears and opens Telegram. Try an ordinary message, a muted chat "
+                "and the filter switched off. TGFocus cannot process new messages while offline, asleep or "
+                "after quitting. This Windows build is a prerelease."),
+            ("8. Set up automatic startup (optional)",
+                "After the first connection, TGFocus offers to start when you sign in. The checkbox is clear by "
+                "default. You can change this later under Overview → Start with Windows. Open Windows startup "
+                "settings to check Windows’ own switch. At sign-in the app runs in the tray. If you move the "
+                "folder, select Update the path to this copy of TGFocus. Clear the startup checkbox before "
+                "deleting the app folder to remove its startup entry."),
         ]
         for title, text in steps:
             group = self._group(title, layout)

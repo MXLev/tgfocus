@@ -71,7 +71,9 @@ class Controller(QObject):
             try:
                 self.config = self.config_store.load()
             except Exception:
-                self.error_text = msg("Could not read your settings. The filter is off and the original file is protected. Restore rules.json, or back it up and move it out of the data folder, then restart TGFocus.")
+                self.error_text = msg(
+                    "Could not read your settings. The filter is off and the original file is protected. Restore "
+                    "rules.json, or back it up and move it out of the data folder, then restart TGFocus.")
             try:
                 self._secrets = self.vault.load()
             except Exception:
@@ -167,7 +169,9 @@ class Controller(QObject):
             try:
                 self.config_store.save(self.config)
             except Exception:
-                self.error_text = (msg("The original settings are protected after a read error. Changes apply until restart. Restore rules.json, or back it up and move it out of the data folder.")
+                self.error_text = (msg(
+                    "The original settings are protected after a read error. Changes apply until restart. Restore "
+                    "rules.json, or back it up and move it out of the data folder.")
                                    if self.config_store.load_failed else msg("Settings apply until restart but could not be saved to disk."))
         self._configure_focus()
         self._sync_config()  # Privacy changes apply even when writing preferences failed.

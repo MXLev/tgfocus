@@ -117,7 +117,7 @@ def main():
         shutil.rmtree(package)
     shutil.copytree(app_dist / "TGFocus", package)
     shutil.copytree(worker, package / "helper")
-    documentation = ("README.md", "README.ru.md", "WINDOWS.ru.md", "WINDOWS-SIGNING.ru.md", "WINDOWS-UNINSTALL.ru.md",
+    documentation = ("README.md", "README.ru.md", "WINDOWS.md", "AI.md", "WINDOWS.ru.md", "WINDOWS-SIGNING.ru.md", "WINDOWS-UNINSTALL.ru.md",
                      "WINDOWS-RELEASE-NOTES.md", "CODE_SIGNING_POLICY.md", "PRIVACY.md", "AI.ru.md", "LICENSE")
     for file in documentation:
         shutil.copy2(ROOT / file, package / file)

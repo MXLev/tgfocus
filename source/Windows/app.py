@@ -159,13 +159,15 @@ def main():
     application.setQuitOnLastWindowClosed(False)
     application.setWindowIcon(application_icon())
     directory = data_directory()
-    ui_language.current = ui_language.read_language(directory)
     directory.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(directory / "runtime.lock"))
     lock.setStaleLockTime(0)
     if not lock.tryLock(0):
         if not smoke and "--autostart" not in sys.argv:
-            QMessageBox.information(None, tr("TGFocus is already running"), tr("Open the TGFocus icon near the clock or under the ^ arrow. To launch another version, quit the current copy from its tray menu first."))
+            ui_language.current = ui_language.read_language(directory)
+            QMessageBox.information(None, tr("TGFocus is already running"), tr(
+                "Open the TGFocus icon near the clock or under the ^ arrow. To launch another version, quit the "
+                "current copy from its tray menu first."))
         return 0 if not smoke and "--autostart" in sys.argv else 1
     controller = Controller(directory, smoke=smoke, startup_launch="--autostart" in sys.argv)
     window = SettingsWindow(controller)

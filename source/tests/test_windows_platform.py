@@ -30,6 +30,13 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(second["people"], [])
         self.assertEqual(DEFAULT_CONFIG["people"], [])
 
+    def test_new_and_legacy_keyword_defaults_do_not_overwrite_user_rules(self):
+        self.assertIn("urgent", self.store.load()["keywords"])
+        self.store.path.write_text('{"enabled":true}')
+        self.assertIn("срочно", self.store.load()["keywords"])
+        self.store.path.write_text('{"keywords":[]}')
+        self.assertEqual(self.store.load()["keywords"], [])
+
     def test_roundtrip_and_schema_limits(self):
         config = dict(DEFAULT_CONFIG, enabled=True, aiEnabled=True, windowsFocusAutomation=True,
                       aiHourlyLimit=999, aiInstruction="a" * 3000,

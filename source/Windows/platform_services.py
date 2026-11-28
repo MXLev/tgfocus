@@ -173,7 +173,9 @@ class NotificationService:
             return _disabled_message(setting)
         except Exception as error:
             if _first_toast_profile_missing(error):
-                return msg("Windows has not created notification settings for TGFocus yet. Turn off Do not disturb and select Test Windows notification.")
+                return msg(
+                    "Windows has not created notification settings for TGFocus yet. Turn off Do not disturb and "
+                    "select Test Windows notification.")
             return _safe_error(msg("Could not read Windows notification permissions"), error)
 
     def show(self, title, body, *, subtitle="", silent=False, url="", on_activate=None):
