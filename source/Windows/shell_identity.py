@@ -3,6 +3,7 @@
 Only a Shell Link with PKEY_AppUserModel_ID is created. No COM activation server,
 elevation, task, service or startup entry is registered by this module.
 """
+from ui_language import msg
 import ctypes
 import os
 import sys
@@ -62,14 +63,14 @@ def _check(result):
     # Explicit signed 32-bit interpretation is also important for mocked HRESULTs.
     value = ctypes.c_int32(result).value
     if value < 0:
-        raise ShortcutIdentityError("Ошибка Windows при настройке ярлыка TGFocus (0x%08X)." % (value & 0xFFFFFFFF))
+        raise ShortcutIdentityError(msg("Windows could not configure the TGFocus shortcut (0x{0}).", f"{value & 0xFFFFFFFF:08X}"))
 
 
 class _Interface:
     def __init__(self, pointer):
         self.pointer = ctypes.c_void_p(pointer.value if isinstance(pointer, ctypes.c_void_p) else pointer)
         if not self.pointer.value:
-            raise ShortcutIdentityError("Windows не предоставила интерфейс ярлыка TGFocus.")
+            raise ShortcutIdentityError(msg("Windows did not provide the TGFocus shortcut interface."))
 
     def invoke(self, index, argument_types, *arguments, result_type=_HRESULT):
         table = ctypes.cast(self.pointer, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
@@ -103,7 +104,7 @@ class _Interface:
 class _NativeAPI:
     def __init__(self):
         if sys.platform != "win32":
-            raise ShortcutIdentityError("Ярлык Windows доступен только на Windows.")
+            raise ShortcutIdentityError(msg("Windows shortcuts are only available on Windows."))
         self.ole = ctypes.WinDLL("ole32", use_last_error=True)
         self.shell = ctypes.WinDLL("shell32", use_last_error=True)
         self.ole.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
@@ -156,7 +157,7 @@ def _known_directory(identifier, *, flags=0):
                 _check(api.shell.SHGetKnownFolderPath(ctypes.byref(identifier), flags, None,
                                                      ctypes.byref(pointer)))
                 if not pointer.value:
-                    raise ShortcutIdentityError("Windows не предоставила системную папку пользователя.")
+                    raise ShortcutIdentityError(msg("Windows did not provide the user’s system folder."))
                 return Path(ctypes.wstring_at(pointer.value))
             finally:
                 if pointer.value:
@@ -164,7 +165,7 @@ def _known_directory(identifier, *, flags=0):
     except ShortcutIdentityError:
         raise
     except Exception:
-        raise ShortcutIdentityError("Не удалось определить системную папку пользователя Windows.") from None
+        raise ShortcutIdentityError(msg("Could not find the user’s system folder on Windows.")) from None
 
 
 def get_programs_directory():
@@ -204,11 +205,11 @@ def create_shortcut(path, executable, arguments="", app_id=APP_ID, icon=None):
     try:
         path, executable = Path(path).absolute(), Path(executable).resolve()
         if path.name.casefold() != "tgfocus.lnk" or not executable.is_file():
-            raise ShortcutIdentityError("Нужны ярлык TGFocus.lnk и существующий исполняемый файл.")
+            raise ShortcutIdentityError(msg("A TGFocus.lnk shortcut and an existing executable are required."))
         if (not isinstance(arguments, str) or not isinstance(app_id, str) or not app_id or len(app_id) > 128 or
                 any(char.isspace() for char in app_id) or
                 any("\x00" in str(value) for value in (path, executable, arguments, app_id, icon or ""))):
-            raise ShortcutIdentityError("Некорректные параметры ярлыка TGFocus.")
+            raise ShortcutIdentityError(msg("Invalid TGFocus shortcut parameters."))
         path.parent.mkdir(parents=True, exist_ok=True)
         existed = path.exists()
         with _NativeAPI() as api:
@@ -225,7 +226,7 @@ def create_shortcut(path, executable, arguments="", app_id=APP_ID, icon=None):
     except ShortcutIdentityError:
         raise
     except Exception:
-        raise ShortcutIdentityError("Не удалось создать или обновить ярлык TGFocus в меню «Пуск».") from None
+        raise ShortcutIdentityError(msg("Could not create or update the TGFocus Start menu shortcut.")) from None
 
 
 def read_shortcut(path):
@@ -249,11 +250,11 @@ def read_shortcut(path):
                     elif value.vt == _VT_LPWSTR and value.value.pointer:
                         app_id = ctypes.wstring_at(value.value.pointer)
                     else:
-                        raise ShortcutIdentityError("В ярлыке TGFocus найден неподдерживаемый тип идентификатора.")
+                        raise ShortcutIdentityError(msg("The TGFocus shortcut has an unsupported identifier type."))
                 finally:
                     api.ole.PropVariantClear(ctypes.byref(value))
             return {"executable": executable.value, "arguments": arguments.value, "app_id": app_id}
     except ShortcutIdentityError:
         raise
     except Exception:
-        raise ShortcutIdentityError("Не удалось прочитать идентификатор ярлыка TGFocus.") from None
+        raise ShortcutIdentityError(msg("Could not read the TGFocus shortcut identifier.")) from None

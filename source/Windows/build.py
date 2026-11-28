@@ -84,19 +84,22 @@ def main():
                     "test_notification_settings.py", "test_ai_filter.py", "test_worker_ipc.py", "test_windows*.py"):
         run(python, "-m", "unittest", "discover", "-s", SOURCE / "tests", "-p", pattern, "-v")
 
+    catalog = SOURCE / "Helper/ru.json"
     worker_dist = BUILD / "worker-dist"
     run(python, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--console",
         "--name", "focus-worker", "--icon", executable_icon,
         "--version-file", worker_version,
         "--distpath", worker_dist, "--workpath", BUILD / "worker-work",
-        "--specpath", BUILD, "--paths", SOURCE / "Helper", SOURCE / "Helper/worker.py")
+        "--specpath", BUILD, "--paths", SOURCE / "Helper", "--add-data", str(catalog) + os.pathsep + ".",
+        SOURCE / "Helper/worker.py")
     worker = worker_dist / "focus-worker"
     run(python, SOURCE / "tests/smoke_worker.py", worker / "focus-worker.exe")
 
     app_dist = BUILD / "app-dist"
     run(python, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed",
         "--name", "TGFocus", "--distpath", app_dist, "--workpath", BUILD / "app-work",
-        "--specpath", BUILD, "--paths", WINDOWS,
+        "--specpath", BUILD, "--paths", WINDOWS, "--paths", SOURCE / "Helper",
+        "--add-data", str(catalog) + os.pathsep + ".",
         "--icon", executable_icon, "--add-data", str(assets) + os.pathsep + "assets",
         "--version-file", app_version,
         "--additional-hooks-dir", WINDOWS / "hooks",
@@ -114,7 +117,7 @@ def main():
         shutil.rmtree(package)
     shutil.copytree(app_dist / "TGFocus", package)
     shutil.copytree(worker, package / "helper")
-    documentation = ("WINDOWS.ru.md", "WINDOWS-SIGNING.ru.md", "WINDOWS-UNINSTALL.ru.md",
+    documentation = ("README.md", "README.ru.md", "WINDOWS.md", "AI.md", "WINDOWS.ru.md", "WINDOWS-SIGNING.ru.md", "WINDOWS-UNINSTALL.ru.md",
                      "WINDOWS-RELEASE-NOTES.md", "CODE_SIGNING_POLICY.md", "PRIVACY.md", "AI.ru.md", "LICENSE")
     for file in documentation:
         shutil.copy2(ROOT / file, package / file)
@@ -128,6 +131,7 @@ def main():
             target = source_copy / "source" / folder.name / file.name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(file, target)
+    shutil.copy2(catalog, source_copy / "source/Helper/ru.json")
     shutil.copy2(WINDOWS / "requirements.txt", source_copy / "source/Windows/requirements.txt")
     shutil.copytree(WINDOWS / "hooks", source_copy / "source/Windows/hooks",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))

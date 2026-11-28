@@ -1,4 +1,6 @@
 """Experimental personal Windows client: a tray icon, settings, bundled worker."""
+import ui_language
+from ui_language import shown, tr
 import json
 import os
 from pathlib import Path
@@ -162,7 +164,10 @@ def main():
     lock.setStaleLockTime(0)
     if not lock.tryLock(0):
         if not smoke and "--autostart" not in sys.argv:
-            QMessageBox.information(None, "TGFocus уже запущен", "Открой значок TGFocus рядом с часами или под стрелкой ^. Для другой версии сначала заверши текущую через меню значка.")
+            ui_language.current = ui_language.read_language(directory)
+            QMessageBox.information(None, tr("TGFocus is already running"), tr(
+                "Open the TGFocus icon near the clock or under the ^ arrow. To launch another version, quit the "
+                "current copy from its tray menu first."))
         return 0 if not smoke and "--autostart" in sys.argv else 1
     controller = Controller(directory, smoke=smoke, startup_launch="--autostart" in sys.argv)
     window = SettingsWindow(controller)
@@ -184,6 +189,12 @@ def main():
             timer.stop()
             try:
                 window.show_page("overview")
+                if window.language.currentData() != "en" or window.tabs.tabText(0) != "Overview":
+                    raise RuntimeError("English did not load on a fresh launch")
+                window.language.setCurrentIndex(window.language.findData("ru"))
+                if window.tabs.tabText(0) != "Обзор" or window.filter_status.text() != "Фильтр выключен":
+                    raise RuntimeError("Bundled Russian translations did not load")
+                window.language.setCurrentIndex(window.language.findData("en"))
                 if not window.isVisible():
                     raise RuntimeError("Settings did not open")
                 window.close()
@@ -206,14 +217,14 @@ def main():
         # At sign-in Explorer's tray may not exist yet. Qt keeps a visible tray
         # icon pending and adds it when the system tray becomes available.
         if not QSystemTrayIcon.isSystemTrayAvailable() and "--autostart" not in sys.argv:
-            QMessageBox.critical(None, "Системный трей недоступен", "TGFocus нужен системный трей Windows рядом с часами. Запусти приложение в обычном сеансе рабочего стола.")
+            QMessageBox.critical(None, tr("System tray unavailable"), tr("TGFocus needs the Windows system tray by the clock. Start it in a regular desktop session."))
             return 1
         tray = QSystemTrayIcon(tray_icon(False), application)
         menu = QMenu()
         status = QAction(controller.filter_title, menu)
         status.setEnabled(False)
         menu.addAction(status)
-        master = QAction("Разрешить работу фильтра", menu)
+        master = QAction(tr("Enable the filter"), menu)
         master.setCheckable(True)
         master.toggled.connect(controller.set_filter_enabled)
         menu.addAction(master)
@@ -221,23 +232,30 @@ def main():
         connection.setEnabled(False)
         menu.addAction(connection)
         menu.addSeparator()
-        settings = menu.addAction("Открыть настройки…")
+        settings = menu.addAction(tr("Open settings…"))
         settings.triggered.connect(lambda: window.show_page("overview"))
-        test = menu.addAction("Тестовое уведомление")
+        test = menu.addAction(tr("Test notification"))
         test.triggered.connect(controller.test_notification)
         menu.addSeparator()
-        menu.addAction("Завершить TGFocus", application.quit)
+        quit_action = menu.addAction(tr("Quit TGFocus"), application.quit)
         tray.setContextMenu(menu)
 
         def refresh():
-            status.setText(controller.filter_title)
-            connection.setText(controller.status_text)
+            status.setText(shown(controller.filter_title))
+            connection.setText(shown(controller.status_text))
             blocker = QSignalBlocker(master)
             master.setChecked(controller.config.get("enabled", False))
             del blocker
             tray.setIcon(tray_icon(controller.effective_filter_enabled))
-            tray.setToolTip("TGFocus — " + controller.filter_title + "\n" + controller.status_text)
+            tray.setToolTip("TGFocus — " + shown(controller.filter_title) + "\n" + shown(controller.status_text))
 
+        def retranslate():
+            master.setText(tr("Enable the filter"))
+            settings.setText(tr("Open settings…"))
+            test.setText(tr("Test notification"))
+            quit_action.setText(tr("Quit TGFocus"))
+
+        controller.language_changed.connect(retranslate)
         controller.changed.connect(refresh)
         tray.activated.connect(lambda reason: window.show_page("overview") if reason in (
             QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick) else None)
@@ -262,5 +280,5 @@ if __name__ == "__main__":
         if "--startup-smoke-test" in sys.argv:
             write_receipt({"ok": False, "error": traceback.format_exc()})
         elif sys.stderr is not None:
-            print("TGFocus не удалось запустить: " + type(error).__name__, file=sys.stderr)
+            print(tr("TGFocus could not start: ") + type(error).__name__, file=sys.stderr)
         sys.exit(1)

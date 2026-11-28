@@ -2,7 +2,7 @@
 
 format = "UDZO"
 filesystem = "HFS+"
-files = [defines["app"], (defines["guide"], "Установка.txt")]
+files = [defines["app"], (defines["guide"], "Install.txt"), (defines["guide_ru"], "Установка.txt")]
 symlinks = {"Applications": "/Applications"}
 background = defines["background"]
 window_rect = ((160, 120), (640, 420))
@@ -17,7 +17,8 @@ text_size = 14
 icon_locations = {
     "Telegram Focus.app": (160, 210),
     "Applications": (480, 210),
-    "Установка.txt": (320, 345),
+    "Install.txt": (236, 345),
+    "Установка.txt": (404, 345),
 }
 # dmgbuild uses SetFile for this option, adding FinderInfo to the signed bundle.
 # Leave the app untouched so strict codesign verification survives installation.

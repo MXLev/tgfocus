@@ -1,4 +1,6 @@
 """Tray-client state. Credentials cross only DPAPI and the worker's stdin pipe."""
+import ui_language
+from ui_language import msg, shown, restore_fields
 import copy
 import re
 import sys
@@ -28,28 +30,30 @@ class _ResumeFilter(QAbstractNativeEventFilter):
 
 class Controller(QObject):
     changed = Signal()
+    language_changed = Signal()
     qr_changed = Signal(str)
-    simulation_received = Signal(bool, str)
+    simulation_received = Signal(bool, object)
     settings_requested = Signal(str)
     startup_offer_requested = Signal()
     _dnd_dirty = Signal()
-    _notification_error = Signal(int, str)
+    _notification_error = Signal(int, object)
 
     def __init__(self, directory, *, smoke=False, startup_launch=False, parent=None):
         super().__init__(parent)
+        ui_language.current = ui_language.read_language(directory)
         self.config_store = ConfigStore(directory)
         self.vault = CredentialVault(directory)
         self.config = copy.deepcopy(DEFAULT_CONFIG)
         self._secrets = {}
-        self.state, self.status_text = "disconnected", "Аккаунт ещё не подключён"
+        self.state, self.status_text = "disconnected", msg("No account connected yet")
         self.account_name = self.error_text = self.qr_url = ""
-        self.ai_status = "ИИ выключен"
+        self.ai_status = msg("AI is off")
         self.dialogs = []
         self.activities = deque(maxlen=50)
         self.passed = self.suppressed = 0
         self.helper_ready = False
         self.focus_state = None
-        self.focus_status = "Ручное управление фильтром"
+        self.focus_status = msg("Manual filter control")
         self.can_resend = False
         self.resend_at = 0
         self.qr_expires_at = 0
@@ -67,11 +71,13 @@ class Controller(QObject):
             try:
                 self.config = self.config_store.load()
             except Exception:
-                self.error_text = "Не удалось прочитать настройки. Фильтр выключен; исходный файл защищён от перезаписи. Восстанови rules.json или сохрани его копию и убери из папки данных, затем перезапусти TGFocus."
+                self.error_text = msg(
+                    "Could not read your settings. The filter is off and the original file is protected. Restore "
+                    "rules.json, or back it up and move it out of the data folder, then restart TGFocus.")
             try:
                 self._secrets = self.vault.load()
             except Exception:
-                self.error_text = "Не удалось прочитать защищённые данные. Войди заново; старый файл не изменён."
+                self.error_text = msg("Could not read your protected credentials. Sign in again. The previous file was preserved.")
         self._dnd_dirty.connect(self._dnd_changed, Qt.ConnectionType.QueuedConnection)
         self.dnd = WnfDndMonitor(self._dnd_dirty.emit)
         self._resume_filter = _ResumeFilter(self._dnd_dirty.emit)
@@ -90,7 +96,7 @@ class Controller(QObject):
 
     @property
     def filter_title(self):
-        return "Фильтр включён" if self.effective_filter_enabled else "Фильтр выключен"
+        return msg("Filter on") if self.effective_filter_enabled else msg("Filter off")
 
     @property
     def connected(self):
@@ -107,7 +113,7 @@ class Controller(QObject):
     def set_startup_enabled(self, enabled):
         previous = self.startup.status_text if self.startup else ""
         if not self.startup or not self.startup.set_enabled(bool(enabled)):
-            self._worker_error(self.startup.status_text if self.startup else "Автозагрузка отключена в проверочном режиме.")
+            self._worker_error(self.startup.status_text if self.startup else msg("Startup is unavailable in test mode."))
             return False
         if self.error_text == previous:
             self.error_text = ""
@@ -120,7 +126,7 @@ class Controller(QObject):
             try:
                 self.config_store.save(self.config)
             except Exception:
-                self.error_text = "Не удалось сохранить выбор показа предложения автозагрузки."
+                self.error_text = msg("Could not save the startup prompt preference.")
         self.changed.emit()
 
     def _offer_startup(self):
@@ -133,7 +139,7 @@ class Controller(QObject):
         if not self.startup.registered:
             self.startup_offer_requested.emit()
 
-    @Slot(str)
+    @Slot(object)
     def _worker_error(self, message):
         self.error_text = message
         self.changed.emit()
@@ -142,7 +148,7 @@ class Controller(QObject):
     def _worker_stopped(self):
         self.helper_ready = False
         self.state = "disconnected"
-        self.status_text = "Модуль Telegram остановлен; перезапусти приложение"
+        self.status_text = msg("The Telegram worker stopped. Restart the app.")
         self.changed.emit()
 
     def clear_error(self):
@@ -153,7 +159,7 @@ class Controller(QObject):
         try:
             updated = normalize_config(dict(self.config, **changes))
         except Exception:
-            self.error_text = "Настройки не применены: проверь значения полей."
+            self.error_text = msg("Could not apply the settings. Check the field values.")
             self.changed.emit()
             return False
         self.config = updated
@@ -163,12 +169,26 @@ class Controller(QObject):
             try:
                 self.config_store.save(self.config)
             except Exception:
-                self.error_text = ("Исходные настройки защищены после ошибки чтения. Изменения работают до перезапуска; восстанови rules.json или сохрани его копию и убери из папки данных."
-                                   if self.config_store.load_failed else "Настройки работают до перезапуска, но не сохранены на диск.")
+                self.error_text = (msg(
+                    "The original settings are protected after a read error. Changes apply until restart. Restore "
+                    "rules.json, or back it up and move it out of the data folder.")
+                                   if self.config_store.load_failed else msg("Settings apply until restart but could not be saved to disk."))
         self._configure_focus()
         self._sync_config()  # Privacy changes apply even when writing preferences failed.
         self.changed.emit()
         return True
+
+    def set_language(self, language):
+        if language not in ("en", "ru") or language == ui_language.current:
+            return
+        try:
+            self.config_store.save_language(language)
+        except OSError:
+            self._worker_error(msg("Could not save the language preference."))
+            return
+        ui_language.current = language
+        self.language_changed.emit()
+        self.changed.emit()
 
     def set_filter_enabled(self, enabled):
         self.update_config({"enabled": bool(enabled)})
@@ -181,8 +201,8 @@ class Controller(QObject):
         else:
             self.dnd.close()
             self.focus_state = None
-            self.focus_status = ("Авто-режим: главный фильтр выключен" if self.config.get("windowsFocusAutomation")
-                                 else "Ручное управление фильтром")
+            self.focus_status = (msg("Automatic mode: main filter off") if self.config.get("windowsFocusAutomation")
+                                 else msg("Manual filter control"))
 
     @Slot()
     def _dnd_changed(self):
@@ -191,7 +211,7 @@ class Controller(QObject):
 
     def _refresh_focus(self):
         if self._smoke:
-            self.focus_state, self.focus_status = None, "Проверка без доступа к пользовательскому состоянию"
+            self.focus_state, self.focus_status = None, msg("Test mode does not access the user’s current state")
         else:
             self.focus_state, self.focus_status = self.dnd.read()
         self._sync_config()
@@ -208,14 +228,14 @@ class Controller(QObject):
 
     def _save_secrets(self):
         if self._smoke:
-            self.error_text = "В проверочном режиме вход и сохранение ключей отключены."
+            self.error_text = msg("Sign-in and key storage are disabled in test mode.")
             self.changed.emit()
             return False
         try:
             self.vault.save(self._secrets)
             return True
         except Exception:
-            self.error_text = "Не удалось сохранить данные в защищённое хранилище Windows."
+            self.error_text = msg("Could not save credentials to Windows protected storage.")
             self.changed.emit()
             return False
 
@@ -226,10 +246,10 @@ class Controller(QObject):
         if reuse_saved:
             api_id, api_hash = saved_id, self._secrets.get("apiHash", "")
         if not re.fullmatch(r"[0-9]{1,10}", api_id) or not 0 < int(api_id) < 2**31 or not re.fullmatch(r"[a-fA-F0-9]{32}", api_hash):
-            self._worker_error("Введи API ID числом и API Hash из 32 шестнадцатеричных символов с my.telegram.org.")
+            self._worker_error(msg("Enter the numeric API ID and the 32-digit hexadecimal API Hash from my.telegram.org."))
             return
         if not self.helper_ready:
-            self._worker_error("Подожди запуска модуля Telegram.")
+            self._worker_error(msg("Wait for the Telegram worker to start."))
             return
         if reuse_saved and not self._smoke:
             self.error_text = ""
@@ -263,7 +283,7 @@ class Controller(QObject):
 
     def load_dialogs(self):
         if not self.connected:
-            self._worker_error("Сначала подключи Telegram во вкладке «Подключение».")
+            self._worker_error(msg("Connect Telegram under Connection first."))
             return
         self.bridge.send({"command": "dialogs"})
 
@@ -277,7 +297,7 @@ class Controller(QObject):
     def save_ai_key(self, key):
         key = key.strip()
         if len(key) > 4096 or "\n" in key or "\r" in key:
-            self._worker_error("API-ключ должен быть одной строкой, не длиннее 4096 символов.")
+            self._worker_error(msg("The API key must fit on one line and be at most 4,096 characters long."))
             return
         previous = copy.deepcopy(self._secrets)
         keys = self._secrets.setdefault("aiKeys", {})
@@ -288,15 +308,15 @@ class Controller(QObject):
         if not self._save_secrets():
             self._secrets = previous
             return
-        self.ai_status = "Ключ сохранён" if key else "Ключ удалён"
+        self.ai_status = msg("Key saved") if key else msg("Key deleted")
         self._sync_config()
         self.changed.emit()
 
     def test_ai(self):
         if not self.config.get("aiEnabled"):
-            self._worker_error("Сначала включи отправку сообщений в ИИ.")
+            self._worker_error(msg("Enable AI processing first."))
             return
-        self.ai_status = "Проверяю на вымышленном сообщении…"
+        self.ai_status = msg("Checking with a sample message…")
         self.bridge.send({"command": "testAI"})
         self.changed.emit()
 
@@ -306,21 +326,21 @@ class Controller(QObject):
 
     def test_notification(self):
         previous_error = self.notifications.error if self.notifications else ""
-        if not self._notify("TGFocus", "Проверка доставки. Во время «Не беспокоить» разреши TGFocus в приоритетных уведомлениях Windows."):
-            self._worker_error(self.notifications.error if self.notifications else "Системные уведомления недоступны.")
+        if not self._notify("TGFocus", msg("Test notification. To receive banners during Do not disturb, add TGFocus to Windows priority notifications.")):
+            self._worker_error(self.notifications.error if self.notifications else msg("System notifications are unavailable."))
         else:
             if previous_error and self.error_text == previous_error:
                 self.error_text = ""
             self.changed.emit()
 
-    @Slot(int, str)
+    @Slot(int, object)
     def _notification_failed(self, generation, message):
         if not self._closing and self.notifications and generation == self.notifications.generation:
             self._worker_error(message)
 
     @property
     def notification_status(self):
-        return self.notifications.status_text if self.notifications else "Проверочный режим: системные уведомления выключены."
+        return self.notifications.status_text if self.notifications else msg("System notifications are disabled in test mode.")
 
     def repair_notifications(self):
         if self.notifications:
@@ -332,11 +352,12 @@ class Controller(QObject):
         self.changed.emit()
 
     def _notify(self, title, body, *, subtitle="", silent=False, url="", on_activate=None):
-        return self.notifications is not None and self.notifications.show(title, body, subtitle=subtitle,
+        return self.notifications is not None and self.notifications.show(shown(title), shown(body), subtitle=shown(subtitle),
             silent=silent, url=url, on_activate=on_activate)
 
     @Slot(dict)
     def receive(self, event):
+        event = restore_fields(event)
         kind = event.get("type")
         if kind == "ready":
             self.helper_ready = True
@@ -366,19 +387,19 @@ class Controller(QObject):
             self._secrets["session"] = event.get("session", "")
             self._save_secrets()
         elif kind == "error":
-            self.error_text = event.get("message", "Ошибка модуля Telegram")
+            self.error_text = event.get("message", msg("Telegram worker error"))
             if not event.get("recoverable"):
                 self.state = "disconnected"
         elif kind == "invalidSession":
             self._secrets["session"] = ""
             self._save_secrets()
-            self.state, self.status_text = "disconnected", "Сессия отозвана. Войди заново."
+            self.state, self.status_text = "disconnected", msg("Session revoked. Sign in again.")
         elif kind == "loggedOut":
             for key in ("apiId", "apiHash", "session"):
                 self._secrets.pop(key, None)
             self._save_secrets()
             self.dialogs, self.account_name = [], ""
-            self.state, self.status_text = "disconnected", "Выход выполнен. Сессия Telegram отозвана."
+            self.state, self.status_text = "disconnected", msg("Signed out. The Telegram session was revoked.")
         elif kind == "dialogs":
             self.dialogs = event.get("items", [])[:500]
         elif kind == "simulation":
@@ -386,8 +407,8 @@ class Controller(QObject):
         elif kind == "aiStatus" and self.config.get("aiEnabled"):
             self.ai_status = event.get("message", "")
             if self._ai_failure.should_notify(event.get("connection")):
-                self._notify("Подключение к ИИ не работает",
-                    "ИИ-фильтр временно недоступен. Применяются локальные правила. Проверь настройки ИИ.",
+                self._notify(msg("AI connection unavailable"),
+                    msg("The AI filter is temporarily unavailable. Local rules are in use. Check your AI settings."),
                     silent=True, on_activate=lambda: self.settings_requested.emit("ai"))
         elif kind == "message" and self.effective_filter_enabled:
             self._message(event)
@@ -406,11 +427,11 @@ class Controller(QObject):
         self.activities.appendleft({"time": datetime.now().strftime("%H:%M:%S"), "title": event.get("title", "Telegram"),
             "reason": event.get("reason", ""), "allowed": allowed, "url": event.get("url", "tg://")})
         if allowed:
-            body = event.get("text", "Новое сообщение") if self.config.get("showPreview") else "Новое важное сообщение в Telegram"
+            body = event.get("text", msg("New message")) if self.config.get("showPreview") else msg("New priority message in Telegram")
             if not self._notify(event.get("title", "Telegram"), body,
                 subtitle=event.get("sender", "") if event.get("kind") != "private" else "",
                 silent=not self.config.get("playSound"), url=event.get("url", "tg://")):
-                self.error_text = self.notifications.error if self.notifications else "Системные уведомления недоступны."
+                self.error_text = self.notifications.error if self.notifications else msg("System notifications are unavailable.")
 
     def shutdown(self):
         if self._closing:

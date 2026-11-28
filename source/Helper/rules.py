@@ -1,4 +1,5 @@
 """Pure local rule engine. No Telegram/network/storage dependencies."""
+from localization import msg
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -29,37 +30,37 @@ class Decision:
 
 def decide(message, config):
     if not config.get("enabled", True):
-        return Decision(False, "Фильтр на паузе")
+        return Decision(False, msg("Filter paused"))
     if message.get("outgoing", False):
-        return Decision(False, "Исходящее сообщение")
+        return Decision(False, msg("Outgoing message"))
     if message.get("service", False):
-        return Decision(False, "Служебное сообщение")
+        return Decision(False, msg("Service message"))
     if message.get("stale", False):
-        return Decision(False, "Старое сообщение после переподключения")
+        return Decision(False, msg("Old message received after reconnecting"))
     if message.get("muteUnknown", False):
-        return Decision(False, "Не удалось проверить уведомления чата в Telegram")
+        return Decision(False, msg("Could not check this chat’s Telegram notification settings"))
     if message.get("muted", False):
-        return Decision(False, "Уведомления чата выключены в Telegram")
+        return Decision(False, msg("Notifications are muted in Telegram"))
     kind = message.get("kind", "private")
     chat_id, sender_id = str(message.get("chatId", "")), str(message.get("senderId", ""))
     match = keyword_match(message.get("text", ""), config.get("keywords", []))
     if kind == "private":
         if sender_id in {str(x["id"]) for x in config.get("people", [])}:
-            return Decision(True, "Важный собеседник")
+            return Decision(True, msg("Priority contact"))
         if config.get("allPrivate", False):
-            return Decision(True, "Личные сообщения разрешены")
+            return Decision(True, msg("Direct messages allowed"))
         if match:
-            return Decision(True, "Ключевое слово: " + match)
-        return Decision(False, "Личное без ключевых слов")
+            return Decision(True, msg("Keyword: {0}", match))
+        return Decision(False, msg("Direct message without a matching keyword"))
     if kind == "group" and config.get("allowMentions", True) and message.get("mentioned", False):
-        return Decision(True, "Упоминание тебя")
+        return Decision(True, msg("You were mentioned"))
     if kind == "group" and config.get("allowReplies", config.get("allowMentions", True)) and message.get("replyToMe", False):
-        return Decision(True, "Ответ на твоё сообщение")
+        return Decision(True, msg("Reply to your message"))
     for chat in config.get("chats", []):
         if str(chat["id"]) == chat_id:
             if not chat.get("keywordsOnly", True):
-                return Decision(True, "Чат в исключениях")
+                return Decision(True, msg("Chat on the exceptions list"))
             if match:
-                return Decision(True, "Исключение + слово: " + match)
-            return Decision(False, "В этом чате нужны ключевые слова")
-    return Decision(False, "Группа или канал не разрешены правилами TGFocus")
+                return Decision(True, msg("Chat exception and keyword: {0}", match))
+            return Decision(False, msg("This chat requires a matching keyword"))
+    return Decision(False, msg("Group or channel outside your TGFocus rules"))

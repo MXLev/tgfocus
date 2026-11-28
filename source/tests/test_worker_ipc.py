@@ -52,7 +52,7 @@ class WorkerInputTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(worker.config["aiEnabled"])
                 self.assertEqual(worker.config["aiExcludedChats"], [{"id": "42"}])
                 self.assertFalse(cancelled.is_set())  # Slow command still hasn't returned.
-                self.assertIn("Слишком много команд", output.getvalue())
+                self.assertIn("Too many commands", output.getvalue())
             finally:
                 lines.put('{"command":"quit"}\n')
                 await asyncio.wait_for(task, timeout=2)

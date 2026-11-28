@@ -1,4 +1,5 @@
 """Opt-in priority classification. No message history, credentials, or names in prompts."""
+from localization import msg
 import asyncio
 import json
 import ssl
@@ -12,7 +13,7 @@ ENDPOINTS = {
     "deepseek": "https://api.deepseek.com/chat/completions",
 }
 PRIORITIES = {"low": 0, "normal": 1, "high": 2, "urgent": 3}
-LABELS = {"low": "низкий", "normal": "обычный", "high": "высокий", "urgent": "срочный"}
+LABELS = {"low": msg("low"), "normal": msg("normal"), "high": msg("high"), "urgent": msg("urgent")}
 
 
 def eligible(message, config):
@@ -94,13 +95,13 @@ class AIClassifier:
         provider = config.get("aiProvider", "openrouter")
         model = config.get("aiModel", "").strip()
         if provider not in ENDPOINTS or not key or not model or len(model) > 200 or "\n" in key or "\r" in key:
-            return Classification(None, "ИИ не настроен — используются локальные правила")
+            return Classification(None, msg("AI is not configured. Using local rules."))
         now = time.monotonic()
         while self.calls and self.calls[0] <= now - 3600:
             self.calls.popleft()
         limit = max(1, min(300, int(config.get("aiHourlyLimit", 30))))
         if now < self.retry_after or self.active >= 2 or len(self.calls) >= limit:
-            return Classification(None, "Лимит или пауза ИИ — используются локальные правила")
+            return Classification(None, msg("AI is paused or at its limit. Using local rules."))
         # No waiting queue: bursts cannot retain an unbounded number of private messages.
         self.calls.append(now)
         self.active += 1
@@ -115,9 +116,9 @@ class AIClassifier:
             # Bound notification latency too. Cancellation cannot release the slot
             # while the underlying network thread is still running.
             priority = await asyncio.wait_for(asyncio.shield(future), timeout=self.timeout)
-            return Classification(priority, "ИИ подключён; последний приоритет: " + LABELS[priority])
+            return Classification(priority, msg("AI connected. Last priority: {0}", LABELS[priority]))
         except Exception:
             # Provider errors can contain input text and keys. Never surface them.
             self.retry_after = time.monotonic() + 30
-            return Classification(None, "Ошибка ИИ — локальные правила; повтор не раньше чем через 30 сек.",
+            return Classification(None, msg("AI connection failed. Using local rules and waiting at least 30 seconds before retrying."),
                                   connection_failed=True)

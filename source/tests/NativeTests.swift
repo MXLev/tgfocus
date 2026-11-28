@@ -24,7 +24,7 @@ struct NativeTests {
         let failureContent = AIFailureNotice.content()
         precondition(failureContent.sound == nil)
         precondition(failureContent.userInfo["settingsPage"] as? String == "ai")
-        precondition(failureContent.body.contains("локальные правила"))
+        precondition(failureContent.body.contains("Local rules"))
         let settings = SettingsWindowController()
         var creations = 0
         func content() -> NSViewController {
@@ -41,8 +41,8 @@ struct NativeTests {
         settings.show(makeContent: content)
         precondition(settings.window === originalWindow && originalWindow.isVisible && creations == 1)
         originalWindow.close()
-        precondition(FilterPresentation.title(enabled: false) == "Фильтр выключен")
-        precondition(FilterPresentation.title(enabled: true) == "Фильтр включён")
+        precondition(FilterPresentation.title(enabled: false) == "Filter off")
+        precondition(FilterPresentation.title(enabled: true) == "Filter on")
         let onIcon = FilterPresentation.icon(enabled: true)
         let offIcon = FilterPresentation.icon(enabled: false)
         precondition(onIcon.isTemplate && offIcon.isTemplate && onIcon.tiffRepresentation != offIcon.tiffRepresentation)
@@ -50,6 +50,21 @@ struct NativeTests {
         let configDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: configDirectory) }
+        let localizedModel = AppModel(startRuntime: false, languageDirectory: configDirectory)
+        precondition(localizedModel.language == .english)
+        localizedModel.receive(["type": "state", "state": "connected", "name": "Filter off",
+            "message": "Connected", "localizations": ["ru": ["message": "На связи"]]])
+        localizedModel.config.keywords = ["Помощь {0}", "urgent"]
+        localizedModel.setLanguage(.russian)
+        precondition(localizedModel.statusText.text == "На связи" && localizedModel.accountName == "Filter off")
+        precondition(localizedModel.config.keywords == ["Помощь {0}", "urgent"])
+        precondition(localizedModel.filterTitle == "Фильтр выключен")
+        precondition(AppLanguage.read(from: configDirectory.appendingPathComponent("language")) == .russian)
+        precondition(localized("Delivery method: {0}", "Filter off {0}") == "Способ доставки: Filter off {0}")
+        let reopened = AppModel(startRuntime: false, languageDirectory: configDirectory)
+        precondition(reopened.language == .russian)
+        reopened.setLanguage(.english)
+        precondition(localized("Language") == "Language")
         let configURL = configDirectory.appendingPathComponent("rules.json")
         let originalConfig = Data("{\"people\":[{\"id\":\"42\",\"name\":\"VIP\"}],broken".utf8)
         try originalConfig.write(to: configURL)
@@ -69,9 +84,9 @@ struct NativeTests {
         let persistedConfig = try repairedStore.load()
         precondition(persistedConfig.people.first?.id == "42")
         model.filterBinding.wrappedValue = false // The settings control uses this binding.
-        precondition(!model.config.enabled && !model.effectiveFilterEnabled && model.filterTitle == "Фильтр выключен")
+        precondition(!model.config.enabled && !model.effectiveFilterEnabled && model.filterTitle == "Filter off")
         model.setFilterEnabled(true) // The menu uses the same setter.
-        precondition(model.filterBinding.wrappedValue && model.effectiveFilterEnabled && model.filterTitle == "Фильтр включён")
+        precondition(model.filterBinding.wrappedValue && model.effectiveFilterEnabled && model.filterTitle == "Filter on")
         model.setFilterEnabled(false)
         model.deliverMessage(["allowed": true, "title": "test"])
         precondition(model.passed == 0 && model.suppressed == 1)
@@ -85,9 +100,9 @@ struct NativeTests {
         model.setFilterEnabled(true)
         precondition(!model.effectiveFilterEnabled) // Unknown must never allow delivery.
         model.shortcutState = .on
-        precondition(model.effectiveFilterEnabled && model.filterTitle == "Фильтр включён")
+        precondition(model.effectiveFilterEnabled && model.filterTitle == "Filter on")
         model.shortcutState = .off
-        precondition(!model.effectiveFilterEnabled && model.filterTitle == "Фильтр выключен")
+        precondition(!model.effectiveFilterEnabled && model.filterTitle == "Filter off")
         model.receive(["type": "message", "allowed": true, "title": "late notification"])
         precondition(model.passed == 0 && model.suppressed == 2)
         model.shortcutState = .on

@@ -4,36 +4,36 @@ import SwiftUI
 struct AutomationSettingsView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        Panel(title: "Управление фильтром", icon: "hand.tap") {
-            Toggle("Автоматически по Focus через «Команды»", isOn: $model.config.shortcutAutomation)
+        Panel(title: localized("Filter control"), icon: "hand.tap") {
+            Toggle(localized("Follow Focus using Shortcuts"), isOn: $model.config.shortcutAutomation)
                 .onChange(of: model.config.shortcutAutomation) { model.saveConfig() }
             Text(model.automationStatus).font(.callout)
             if model.config.shortcutAutomation {
-                TextField("Название команды", text: $model.config.shortcutName)
+                TextField(localized("Shortcut name"), text: $model.config.shortcutName)
                     .textFieldStyle(.roundedBorder).onSubmit { model.saveConfig() }
-                Picker("Проверять каждые", selection: $model.config.shortcutInterval) {
-                    Text("15 секунд").tag(15)
-                    Text("30 секунд").tag(30)
-                    Text("60 секунд").tag(60)
+                Picker(localized("Check every"), selection: $model.config.shortcutInterval) {
+                    Text(localized("15 seconds")).tag(15)
+                    Text(localized("30 seconds")).tag(30)
+                    Text(localized("60 seconds")).tag(60)
                 }.onChange(of: model.config.shortcutInterval) { model.saveConfig() }
                 HStack {
-                    Button("Проверить сейчас") { model.saveConfig(); model.checkShortcut() }
+                    Button(localized("Check now")) { model.saveConfig(); model.checkShortcut() }
                         .disabled(!model.config.enabled)
                     if let date = model.shortcutLastCheck {
-                        Text("Последняя проверка: \(date.formatted(date: .omitted, time: .standard))")
+                        Text(localized("Last checked: {0}", date.formatted(date: .omitted, time: .standard)))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Text("Один раз создай команду по инструкции ниже. Включи главный переключатель фильтра: после этого Focus управляет доставкой. Неизвестное состояние или ошибка команды приостанавливают доставку. При выключенном главном фильтре команда не запускается.")
+                Text(localized("Create the shortcut once using the instructions below, then enable the main filter. Focus now controls delivery. An unknown state or a shortcut error pauses delivery. The shortcut runs only while the main filter is enabled."))
                     .font(.caption).foregroundStyle(.secondary)
-                Text("Переключение замечается при следующей проверке. До неё после выхода из Focus возможны дубли уведомлений с Telegram. Выполнение команды может занять до 10 секунд.")
+                Text(localized("Changes take effect at the next check. After you leave Focus, Telegram may show duplicate banners until then. A shortcut run can take up to 10 seconds."))
                     .font(.caption).foregroundStyle(.orange)
                 ShortcutGuideContent()
             } else {
-                Text("Включай и выключай фильтр выше или через самолётик в строке меню. Перед выходом из Focus выключи его, чтобы избежать дублей с обычным Telegram.")
+                Text(localized("Switch the filter on or off above or from the menu bar. Turn it off before leaving Focus to avoid duplicate Telegram notifications."))
                     .font(.callout).foregroundStyle(.secondary)
             }
-            Button("Как настроить →") { model.selectedPage = "guide" }.buttonStyle(.link)
+            Button(localized("Open setup guide →")) { model.selectedPage = "guide" }.buttonStyle(.link)
         }.onDisappear { model.saveConfig() }
     }
 }
@@ -41,17 +41,17 @@ struct AutomationSettingsView: View {
 struct ShortcutGuideContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Разовая настройка в «Командах»").font(.headline)
-            Text("1. Открой приложение Apple «Команды» и создай новую команду с именем TGFocus State. Если выберешь другое имя, укажи его в настройке TGFocus.")
-            Text("2. Добавь «Получить текущий режим фокусирования» (Get Current Focus). Затем «Если»: условие — у полученного режима есть значение (has any value).")
-            Text("3. В ветке «Если» добавь действие «Текст» со значением ON. В ветке «Иначе» — действие «Текст» со значением OFF. Используй заглавные латинские буквы без кавычек.")
-            Text("4. После «Конец если» добавь «Остановить и вывести результат» (Stop and Output). В качестве результата выбери переменную «Результат Если» (If Result), а не сам режим фокусирования.")
-            Text("5. Запусти команду вручную и разреши запрошенный доступ. Проверь: при включённом Focus результат ON, при выключенном OFF. Никаких действий «Установить фокусирование» в команде быть не должно.")
-            Text("6. В TGFocus включи «Автоматически по Focus через Команды» и главный переключатель. Нажми «Проверить сейчас». Проверь оба состояния, в том числе запуск приложения при уже включённом Focus.")
-            Button("Открыть «Команды»") {
+            Text(localized("Set up the shortcut once")).font(.headline)
+            Text(localized("1. Open Apple’s Shortcuts app and create a shortcut named TGFocus State. If you choose another name, enter that exact name in TGFocus."))
+            Text(localized("2. Add Get Current Focus. Add an If action and set the condition to “has any value” for Current Focus."))
+            Text(localized("3. In the If branch, add a Text action containing ON. In Otherwise, add a Text action containing OFF. Use uppercase English letters without quotation marks."))
+            Text(localized("4. After End If, add Stop and Output. Set its output to the If Result variable."))
+            Text(localized("5. Run the shortcut and grant the requested access. Check that it returns ON with Focus on and OFF with Focus off. The shortcut only reads Focus. Leave out any Set Focus action."))
+            Text(localized("6. In TGFocus, select Follow Focus using Shortcuts and enable the main filter. Select Check now. Test both states, including launching TGFocus with Focus already on."))
+            Button(localized("Open Shortcuts")) {
                 NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Shortcuts.app"))
             }
-            Text("Это обычная пользовательская команда, а не системный Focus Filter. Подписка Apple Developer, Xcode и полный доступ к диску не нужны. Для доставки во время Focus всё равно разреши Telegram Focus в списке приложений выбранного режима.")
+            Text(localized("This shortcut works without Apple Developer membership, Xcode or Full Disk Access. Allow Telegram Focus in the selected Focus’s list of apps to receive its notifications."))
         }.font(.caption).foregroundStyle(.secondary)
     }
 }
@@ -61,76 +61,76 @@ struct AISettingsView: View {
     @ViewState<String> private var key = ""
     @ViewState<Bool> private var showExclusions = false
     var body: some View {
-        PageTitle(title: "ИИ-фильтр", subtitle: "Необязательная оценка важности вместо ключевых слов. По умолчанию выключена.")
-        Panel(title: "Отправка сообщений провайдеру", icon: "sparkles") {
-            Text("При включении текст подходящих сообщений будет передаваться OpenRouter и выбранному им провайдеру модели либо напрямую DeepSeek. Это внешние сервисы со своими правилами хранения данных. Не включай для конфиденциальной переписки; заранее добавь исключения ниже.")
+        PageTitle(title: localized("AI filter"), subtitle: localized("Optionally use AI to assess priority in place of keywords. Off by default."))
+        Panel(title: localized("Sending messages to a provider"), icon: "sparkles") {
+            Text(localized("When enabled, eligible text goes to OpenRouter and its selected model provider, or directly to DeepSeek. Each service sets its own retention policy. Add any sensitive chats to the exclusion list before enabling AI."))
                 .font(.callout).foregroundStyle(.secondary)
-            Toggle("Отправлять сообщения в ИИ для оценки важности", isOn: $model.config.aiEnabled)
+            Toggle(localized("Send messages to AI to assess priority"), isOn: $model.config.aiEnabled)
                 .onChange(of: model.config.aiEnabled) {
-                    model.aiStatus = model.config.aiEnabled ? "Ожидаю проверки или подходящего сообщения" : "ИИ выключен"
+                    model.aiStatus = model.config.aiEnabled ? AppText("Waiting for a test or eligible message") : AppText("AI is off")
                     model.saveConfig()
                 }
-            Text("Отправляются только первые 4000 символов текста или подписи. Имена, ID чатов, история и вложения не добавляются. Сам текст может содержать личные данные. Уже отправленный запрос отменой настройки отозвать нельзя.")
+            Text(localized("Only the first 4,000 characters of the message or caption are sent. Names, chat IDs, history and attachments are not added. The text itself can contain personal information. You cannot recall an already sent request."))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        Panel(title: "Провайдер и ключ", icon: "key") {
-            Picker("Провайдер", selection: $model.config.aiProvider) {
+        Panel(title: localized("Provider and API key"), icon: "key") {
+            Picker(localized("Provider"), selection: $model.config.aiProvider) {
                 Text("OpenRouter").tag("openrouter")
                 Text("DeepSeek").tag("deepseek")
             }.onChange(of: model.config.aiProvider) {
                 key = ""
                 model.config.aiModel = model.config.aiProvider == "openrouter" ? "openrouter/free" : "deepseek-chat"
-                model.aiStatus = "Выбран другой провайдер"
+                model.aiStatus = AppText("Provider changed")
                 model.saveConfig()
             }
-            TextField("ID модели", text: $model.config.aiModel).textFieldStyle(.roundedBorder)
+            TextField(localized("Model ID"), text: $model.config.aiModel).textFieldStyle(.roundedBorder)
                 .onSubmit { model.saveConfig() }
             Text(model.config.aiProvider == "openrouter" ?
-                 "openrouter/free выбирает доступную бесплатную модель. Доступность, лимиты и требования к аккаунту определяет OpenRouter. Можно указать другой ID; платные модели расходуют баланс. Запрашиваем маршрутизацию без сбора данных; если подходящего провайдера нет, используются локальные правила." :
-                 "deepseek-chat использует API DeepSeek. Бесплатность веб-чата не означает бесплатный API; проверь тариф и баланс.")
+                 localized("openrouter/free picks an available free model. Availability, limits and account requirements are set by OpenRouter. Other model IDs are supported. Paid models use your balance. TGFocus requests routing without data collection and falls back to local rules if no provider is available.") :
+                 localized("deepseek-chat uses the DeepSeek API. Check pricing and your balance. API charges are separate from the free web chat."))
                 .font(.caption).foregroundStyle(.secondary)
-            Link("Получить API-ключ", destination: URL(string: model.config.aiProvider == "openrouter" ?
+            Link(localized("Get API key"), destination: URL(string: model.config.aiProvider == "openrouter" ?
                 "https://openrouter.ai/keys" : "https://platform.deepseek.com/api_keys")!)
-            SecureField("Новый API-ключ", text: $key).textFieldStyle(.roundedBorder)
+            SecureField(localized("New API key"), text: $key).textFieldStyle(.roundedBorder)
             HStack {
-                Button("Сохранить ключ") { model.saveAIKey(key); key = "" }
+                Button(localized("Save key")) { model.saveAIKey(key); key = "" }
                     .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Text(model.aiKeyProviders.contains(model.config.aiProvider) ? "Ключ сохранён в Связке ключей" : "Ключ не задан")
+                Text(model.aiKeyProviders.contains(model.config.aiProvider) ? localized("Key saved in Keychain") : localized("No key saved"))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Удалить ключ", role: .destructive) { model.saveAIKey(""); key = "" }
+                Button(localized("Delete key"), role: .destructive) { model.saveAIKey(""); key = "" }
                     .disabled(!model.aiKeyProviders.contains(model.config.aiProvider))
             }
-            Button("Проверить на тестовом тексте") {
+            Button(localized("Test with a sample message")) {
                 model.saveConfig()
-                model.aiStatus = "Проверяю на вымышленном сообщении…"
+                model.aiStatus = AppText("Checking with a sample message…")
                 model.send(["command": "testAI"])
             }.disabled(!model.helperReady || !model.config.aiEnabled || !model.aiKeyProviders.contains(model.config.aiProvider))
-            Text(model.aiStatus).font(.caption).foregroundStyle(.secondary)
+            Text(model.aiStatus.text).font(.caption).foregroundStyle(.secondary)
         }
-        Panel(title: "Что считать важным", icon: "slider.horizontal.3") {
-            Picker("Уведомлять", selection: $model.config.aiMinimumPriority) {
-                Text("Обычный, высокий и срочный приоритет").tag("normal")
-                Text("Высокий и срочный приоритет").tag("high")
-                Text("Только срочный приоритет").tag("urgent")
+        Panel(title: localized("Priority settings"), icon: "slider.horizontal.3") {
+            Picker(localized("Notify me about"), selection: $model.config.aiMinimumPriority) {
+                Text(localized("Normal, high and urgent priorities")).tag("normal")
+                Text(localized("High and urgent priorities")).tag("high")
+                Text(localized("Urgent priority only")).tag("urgent")
             }.onChange(of: model.config.aiMinimumPriority) { model.saveConfig() }
-            Text("Дополнительный контекст: что важно именно тебе (до 2000 символов)").font(.caption)
+            Text(localized("Additional context about what matters to you (up to 2,000 characters)")).font(.caption)
             TextEditor(text: $model.config.aiInstruction).frame(height: 80)
                 .onChange(of: model.config.aiInstruction) {
                     model.config.aiInstruction = String(model.config.aiInstruction.prefix(2000))
                     model.saveConfig()
                 }
-            Stepper("Не больше \(model.config.aiHourlyLimit) запросов в час", value: $model.config.aiHourlyLimit, in: 1...300)
+            Stepper(localized("Up to {0} requests per hour", model.config.aiHourlyLimit), value: $model.config.aiHourlyLimit, in: 1...300)
                 .onChange(of: model.config.aiHourlyLimit) { model.saveConfig() }
-            Text("ИИ заменяет слова в обычной личке и в добавленных исключениях для групп/каналов с проверкой важности. Важные люди, все разрешённые личные, включённые упоминания и ответы проходят локально. Остальные группы и каналы в ИИ не отправляются.")
+            Text(localized("AI replaces keywords in ordinary direct messages and in group or channel exceptions that require a priority check. Priority contacts, all allowed direct messages, and enabled mentions and replies pass locally. Other groups and channels never go to AI."))
                 .font(.caption).foregroundStyle(.secondary)
-            Text("При ошибке, лимите, отсутствии ключа или неподдерживаемом ответе применяются обычные правила со словами. Не больше двух запросов одновременно, без очереди. ИИ может ошибаться и задерживает уведомления; не полагайся на него для экстренной связи.")
+            Text(localized("When an error or limit occurs, the key is missing or a response is unsupported, TGFocus uses local keywords. Up to two requests run at once without a queue. AI can make mistakes and delay notifications. Add priority contacts for emergency communication."))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        Panel(title: "Никогда не отправлять в ИИ", icon: "hand.raised") {
-            Text("Сообщения этих диалогов проверяются только локальными правилами. Исключение действует и при проверке важности; заглушённые в Telegram чаты и темы также не отправляются в ИИ.")
+        Panel(title: localized("Never send to AI"), icon: "hand.raised") {
+            Text(localized("Messages from these chats use only local rules, including when a priority check is enabled. Chats and topics muted in Telegram are also excluded from AI."))
                 .font(.callout).foregroundStyle(.secondary)
-            Button("Добавить чат или собеседника", systemImage: "plus") {
+            Button(localized("Add a chat or contact"), systemImage: "plus") {
                 showExclusions = true
                 model.loadDialogs()
             }

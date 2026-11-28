@@ -41,23 +41,23 @@ enum StartupGuard {
     static func allowLaunch() -> Bool {
         do {
             if try Bundle.main.bundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly == true {
-                show("Сначала установите приложение", "Перетащите Telegram Focus из образа диска в Applications (Программы), извлеките образ и запустите приложение из Программ.")
+                show(localized("Install the app first"), localized("Drag Telegram Focus from the disk image into Applications, eject the image, then open the app from Applications."))
                 return false
             }
             let identifier = Bundle.main.bundleIdentifier ?? CredentialStore.service
             if let other = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
                 .first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
-                show("Telegram Focus уже запущен", "Чтобы запустить эту версию, сначала завершите предыдущую через значок самолётика → «Завершить Telegram Focus». Закрытие окна настроек не завершает приложение.")
+                show(localized("Telegram Focus is already running"), localized("To start this version, first quit the other copy using the paper plane → Quit Telegram Focus. Closing settings leaves the app running."))
                 other.activate(options: [.activateIgnoringOtherApps])
                 return false
             }
             runtimeLock = try RuntimeLock(directory: dataDirectory())
             return true
         } catch let error as POSIXError where error.code.rawValue == EWOULDBLOCK {
-            show("Telegram Focus занят", "Другая копия приложения уже работает или выполняется обновление. Завершите её либо дождитесь завершения сборки и повторите запуск.")
+            show(localized("Telegram Focus is busy"), localized("Another copy is running or an update is in progress. Quit the other copy or wait for the build to finish, then try again."))
             return false
         } catch {
-            show("Не удалось безопасно запустить приложение", error.localizedDescription)
+            show(localized("Could not start Telegram Focus safely"), error.localizedDescription)
             return false
         }
     }
@@ -67,7 +67,7 @@ enum StartupGuard {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = text
-        alert.addButton(withTitle: "Понятно")
+        alert.addButton(withTitle: localized("Got it"))
         alert.runModal()
     }
 }
@@ -86,7 +86,7 @@ struct ChatRule: Codable, Identifiable, Equatable {
 struct FilterConfig: Codable {
     var enabled = false
     var allPrivate = false
-    var keywords = ["срочно", "позвони", "перезвони", "нужна помощь", "экстренно"]
+    var keywords = ["urgent", "call me", "call back", "need help", "emergency"]
     var people: [Person] = []
     var chats: [ChatRule] = []
     var showPreview = true
@@ -119,7 +119,7 @@ struct FilterConfig: Codable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
         allPrivate = try values.decodeIfPresent(Bool.self, forKey: .allPrivate) ?? false
-        keywords = try values.decodeIfPresent([String].self, forKey: .keywords) ?? keywords
+        keywords = try values.decodeIfPresent([String].self, forKey: .keywords) ?? ["срочно", "позвони", "перезвони", "нужна помощь", "экстренно"]
         people = try values.decodeIfPresent([Person].self, forKey: .people) ?? []
         chats = try values.decodeIfPresent([ChatRule].self, forKey: .chats) ?? []
         showPreview = try values.decodeIfPresent(Bool.self, forKey: .showPreview) ?? true
@@ -175,7 +175,7 @@ final class ConfigFileStore {
     func save(_ config: FilterConfig) throws {
         guard !loadFailed else {
             throw NSError(domain: "TGFocus.Config", code: 1, userInfo: [NSLocalizedDescriptionKey:
-                "Исходный файл настроек защищён от перезаписи после ошибки чтения. Восстанови rules.json или сохрани его копию и убери из папки данных, затем перезапусти TGFocus."])
+                localized("The original settings file is protected after a read error. Restore rules.json or back it up and move it out of the data folder, then restart TGFocus.")])
         }
         try JSONEncoder().encode(config).write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
@@ -256,7 +256,7 @@ enum CredentialStore {
     }
     struct KeychainError: LocalizedError {
         let status: OSStatus
-        var errorDescription: String? { "Связка ключей: \(SecCopyErrorMessageString(status, nil) as String? ?? String(status))" }
+        var errorDescription: String? { localized("Keychain: {0}", SecCopyErrorMessageString(status, nil) as String? ?? String(status)) }
     }
 }
 
@@ -269,8 +269,8 @@ struct Dialog: Identifiable {
 struct Activity: Identifiable {
     let id = UUID()
     let date = Date()
-    var title: String
-    var reason: String
+    var title: AppText
+    var reason: AppText
     var allowed: Bool
     var url: String
 }
@@ -293,8 +293,8 @@ struct AIFailureNotice {
 
     static func content() -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = "Подключение к ИИ не работает"
-        content.body = "ИИ-фильтр временно недоступен. Применяются локальные правила. Проверь ключ, модель и подключение во вкладке «ИИ-фильтр»."
+        content.title = localized("AI connection unavailable")
+        content.body = localized("The AI filter is temporarily unavailable. Local rules are in use. Check your key, model and connection in the AI filter tab.")
         content.sound = nil // Always silent, even when Telegram message sounds are enabled.
         content.interruptionLevel = .active
         content.userInfo = ["settingsPage": "ai"]
@@ -346,12 +346,12 @@ final class AppModel: ObservableObject {
     @Published var config = FilterConfig()
     @Published var credentials = Credentials()
     @Published var state = "disconnected"
-    @Published var statusText = "Аккаунт ещё не подключён"
+    @Published var statusText = AppText("No account connected yet")
     @Published var accountName = ""
-    @Published var errorText = ""
+    @Published var errorText: AppText = ""
     @Published var helperReady = false
     @Published var busy = false
-    @Published var notificationStatus = "Не проверено"
+    @Published var notificationStatus = AppText("Not checked")
     @Published var notificationsAllowed = false
     @Published var dialogs: [Dialog] = []
     @Published var loadingDialogs = false
@@ -359,17 +359,17 @@ final class AppModel: ObservableObject {
     @Published var passed = 0
     @Published var suppressed = 0
     @Published var simulationAllowed: Bool?
-    @Published var simulationReason = ""
+    @Published var simulationReason: AppText = ""
     @Published var selectedPage = "overview"
     @Published var showLogoutConfirmation = false
-    @Published var startupNotice = ""
+    @Published var startupNotice: AppText = ""
     @Published var shortcutState = ShortcutFocusState.unknown
     @Published var shortcutLastCheck: Date?
-    @Published var aiStatus = "ИИ выключен"
+    @Published var aiStatus = AppText("AI is off")
     @Published var aiKeyProviders: Set<String> = []
     @Published var qrImage: NSImage?
     @Published var qrExpiresAt = Date.distantPast
-    @Published var deliveryMethod = ""
+    @Published var deliveryMethod: AppText = ""
     @Published var canResend = false
     @Published var resendAt = Date.distantPast
     var process: Process?
@@ -377,7 +377,7 @@ final class AppModel: ObservableObject {
     private var outputPipe: Pipe?
     private var shouldReconnect = false
     private var configFile: ConfigFileStore?
-    private var configPersistenceError = ""
+    private var configPersistenceError: AppText = ""
     private let shortcutMonitor = ShortcutFocusMonitor()
     private var shortcutSettings = ""
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -393,12 +393,12 @@ final class AppModel: ObservableObject {
     }
     var filterTitle: String { FilterPresentation.title(enabled: effectiveFilterEnabled) }
     var automationStatus: String {
-        guard config.shortcutAutomation else { return "Ручное управление фильтром" }
-        guard config.enabled else { return "Авто-режим: главный фильтр выключен" }
+        guard config.shortcutAutomation else { return localized("Manual filter control") }
+        guard config.enabled else { return localized("Automatic mode: main filter off") }
         switch shortcutState {
-        case .on: return "Авто-режим: Focus включён"
-        case .off: return "Авто-режим: Focus выключен, доставка на паузе"
-        case .unknown: return "Авто-режим: состояние неизвестно, доставка на паузе"
+        case .on: return localized("Automatic mode: Focus on")
+        case .off: return localized("Automatic mode: Focus off, delivery paused")
+        case .unknown: return localized("Automatic mode: state unknown, delivery paused")
         }
     }
     var filterBinding: Binding<Bool> {
@@ -411,7 +411,30 @@ final class AppModel: ObservableObject {
     var authStep: Bool { ["phone", "code", "password", "qr", "qrExpired", "authUnsupported"].contains(state) }
     var statusColor: Color { connected ? .green : state == "connecting" || state == "reconnecting" ? .orange : .secondary }
 
-    init(startRuntime: Bool = true) {
+    @Published private(set) var language: AppLanguage
+    private let languageFile: URL?
+
+    func setLanguage(_ selected: AppLanguage) {
+        guard selected != language else { return }
+        do {
+            if let languageFile {
+                try Data(selected.rawValue.utf8).write(to: languageFile, options: .atomic)
+            }
+        } catch {
+            errorText = AppText("Could not save the language preference.")
+            return
+        }
+        AppLanguage.current = selected
+        language = selected
+        SettingsWindowController.shared.updateTitle()
+    }
+
+    init(startRuntime: Bool = true, languageDirectory: URL? = nil) {
+        let directory = languageDirectory ?? (startRuntime ? try? StartupGuard.dataDirectory() : nil)
+        languageFile = directory?.appendingPathComponent("language")
+        let savedLanguage = AppLanguage.read(from: directory?.appendingPathComponent("language"))
+        language = savedLanguage
+        AppLanguage.current = savedLanguage
         self.startRuntime = startRuntime
         guard startRuntime else { return }
         guard StartupGuard.allowLaunch() else {
@@ -430,20 +453,20 @@ final class AppModel: ObservableObject {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700])
             loadConfig(from: root.appendingPathComponent("rules.json"))
-        } catch { errorText = "Не удалось прочитать настройки: \(error.localizedDescription)" }
+        } catch { errorText = AppText("Could not read settings: {0}", error.localizedDescription) }
         do {
             if let saved = try CredentialStore.load() {
                 credentials = saved
                 shouldReconnect = !saved.session.isEmpty
             }
-        } catch { errorText = error.localizedDescription }
+        } catch { errorText = AppText(verbatim: error.localizedDescription) }
         for provider in ["openrouter", "deepseek"] {
             do {
                 if let key = try CredentialStore.loadAIKey(provider: provider) {
                     aiKeys[provider] = key
                     aiKeyProviders.insert(provider)
                 }
-            } catch { errorText = "Не удалось прочитать ключ ИИ из Связки ключей." }
+            } catch { errorText = AppText("Could not read the AI key from Keychain.") }
         }
         shortcutMonitor.onResult = { [weak self] state in
             guard let self else { return }
@@ -475,7 +498,7 @@ final class AppModel: ObservableObject {
         guard let resource = Bundle.main.resourceURL else { return }
         let executable = resource.appendingPathComponent("helper/focus-worker")
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
-            errorText = "В сборке отсутствует модуль Telegram. Пересобери приложение по инструкции."
+            errorText = AppText("The Telegram worker is missing from this build. Follow the build instructions to rebuild the app.")
             return
         }
         let worker = Process()
@@ -501,16 +524,16 @@ final class AppModel: ObservableObject {
                 self.busy = false
                 self.loadingDialogs = false
                 self.state = "disconnected"
-                self.statusText = "Модуль Telegram остановлен"
+                self.statusText = AppText("Telegram worker stopped")
             }
         }
         do { try worker.run(); process = worker }
-        catch { errorText = "Не удалось запустить модуль Telegram: \(error.localizedDescription)" }
+        catch { errorText = AppText("Could not start the Telegram worker: {0}", error.localizedDescription) }
     }
 
     func send(_ object: [String: Any]) {
         guard process?.isRunning == true, let input else {
-            errorText = "Модуль Telegram не запущен. Нажми «Перезапустить модуль» в подключении."
+            errorText = AppText("The Telegram worker is not running. Select Restart worker under Connection.")
             busy = false
             return
         }
@@ -518,7 +541,7 @@ final class AppModel: ObservableObject {
             var data = try JSONSerialization.data(withJSONObject: object)
             data.append(10)
             try input.write(contentsOf: data)
-        } catch { errorText = "Не удалось передать команду модулю Telegram."; busy = false }
+        } catch { errorText = AppText("Could not send the command to the Telegram worker."); busy = false }
     }
 
     func saveConfig() {
@@ -528,7 +551,7 @@ final class AppModel: ObservableObject {
             if errorText == configPersistenceError { errorText = "" }
             configPersistenceError = ""
         } catch {
-            configPersistenceError = "Не удалось сохранить правила: \(error.localizedDescription). Изменения применены только до перезапуска."
+            configPersistenceError = AppText("Could not save the rules: {0}. Changes apply until restart.", error.localizedDescription)
             errorText = configPersistenceError
         }
         // Apply privacy/pause changes even if persistence fails (for example, disk full).
@@ -545,11 +568,11 @@ final class AppModel: ObservableObject {
             config = try file.load()
             configPersistenceError = ""
             if config.migratedFromAutomaticMode {
-                startupNotice = "Настройки обновлены. Фильтр выключен — включи его вручную, когда будет нужно."
+                startupNotice = AppText("Settings updated. The filter is off. Turn it on when you need it.")
             }
         } catch {
             config = FilterConfig()
-            configPersistenceError = "Не удалось прочитать настройки. Фильтр выключен, исходный rules.json защищён от перезаписи. Восстанови файл или сохрани его копию и убери из папки данных, затем перезапусти TGFocus."
+            configPersistenceError = AppText("Could not read settings. The filter is off and the original rules.json is protected. Restore the file or back it up and move it out of the data folder, then restart TGFocus.")
             startupNotice = configPersistenceError
             errorText = configPersistenceError
         }
@@ -565,7 +588,7 @@ final class AppModel: ObservableObject {
             // The key exists only in Keychain and stdin IPC, never rules.json or argv.
             object["aiApiKey"] = config.aiEnabled ? (aiKeys[config.aiProvider] ?? "") : ""
             send(["command": "config", "config": object])
-        } catch { errorText = "Не удалось передать настройки фильтра." }
+        } catch { errorText = AppText("Could not send the filter settings.") }
     }
 
     private func updateShortcutMonitoring() {
@@ -586,7 +609,7 @@ final class AppModel: ObservableObject {
     func saveAIKey(_ value: String) {
         let key = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard key.count <= 4096, !key.contains("\n"), !key.contains("\r") else {
-            errorText = "Ключ должен быть одной строкой, не длиннее 4096 символов."
+            errorText = AppText("The key must fit on one line and be at most 4,096 characters long.")
             return
         }
         do {
@@ -594,9 +617,9 @@ final class AppModel: ObservableObject {
             aiKeys[config.aiProvider] = key.isEmpty ? nil : key
             if key.isEmpty { aiKeyProviders.remove(config.aiProvider) }
             else { aiKeyProviders.insert(config.aiProvider) }
-            aiStatus = key.isEmpty ? "Ключ удалён" : "Ключ сохранён. Можно проверить подключение."
+            aiStatus = key.isEmpty ? AppText("Key deleted") : AppText("Key saved. You can now test the connection.")
             syncWorkerConfig()
-        } catch { errorText = "Не удалось сохранить ключ ИИ в Связке ключей." }
+        } catch { errorText = AppText("Could not save the AI key in Keychain.") }
     }
 
     func connect() {
@@ -604,14 +627,14 @@ final class AppModel: ObservableObject {
         let hash = credentials.apiHash.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let value = Int(api), value > 0, hash.count == 32,
               hash.allSatisfy({ $0.isHexDigit && $0.isASCII }) else {
-            errorText = "Введи числовой API ID и API Hash из 32 символов с my.telegram.org."
+            errorText = AppText("Enter a numeric API ID and the 32-character API Hash from my.telegram.org.")
             return
         }
-        guard helperReady else { errorText = "Подожди запуска модуля Telegram."; return }
+        guard helperReady else { errorText = AppText("Wait for the Telegram worker to start."); return }
         credentials.apiId = api
         credentials.apiHash = hash
         do { try CredentialStore.save(credentials) }
-        catch { errorText = error.localizedDescription; return }
+        catch { errorText = AppText(verbatim: error.localizedDescription); return }
         errorText = ""
         busy = true
         send(["command": "connect", "apiId": api, "apiHash": hash, "session": credentials.session])
@@ -641,7 +664,7 @@ final class AppModel: ObservableObject {
             if shouldReconnect { shouldReconnect = false; connect() }
         case "state":
             state = object["state"] as? String ?? "disconnected"
-            statusText = object["message"] as? String ?? ""
+            statusText = AppText.field("message", in: object)
             if let name = object["name"] as? String { accountName = name }
             busy = state == "connecting"
             if state != "qr" { qrImage = nil }
@@ -649,38 +672,38 @@ final class AppModel: ObservableObject {
         case "qr":
             if let url = object["url"] as? String {
                 qrImage = QRRenderer.image(for: url)
-                if qrImage == nil { errorText = "Не удалось показать QR-код. Попробуй обновить его." }
+                if qrImage == nil { errorText = AppText("Could not display the QR code. Try refreshing it.") }
             }
             qrExpiresAt = Date(timeIntervalSince1970: object["expiresAt"] as? Double ?? 0)
             busy = false
         case "delivery":
-            deliveryMethod = object["method"] as? String ?? ""
+            deliveryMethod = AppText.field("method", in: object)
             canResend = object["canResend"] as? Bool ?? false
             resendAt = Date(timeIntervalSince1970: object["resendAt"] as? Double ?? 0)
         case "session":
             credentials.session = object["session"] as? String ?? ""
             do { try CredentialStore.save(credentials) }
-            catch { errorText = "Сессия работает, но не сохранена: \(error.localizedDescription)" }
+            catch { errorText = AppText("This session is active but could not be saved: {0}", error.localizedDescription) }
         case "error":
-            errorText = object["message"] as? String ?? "Неизвестная ошибка"
+            errorText = AppText.field("message", in: object, fallback: "Unknown error")
             busy = false
             loadingDialogs = false
             if object["recoverable"] as? Bool != true {
                 state = "disconnected"
-                statusText = "Нужно переподключиться"
+                statusText = AppText("Reconnection needed")
             }
         case "invalidSession":
             credentials.session = ""
             try? CredentialStore.save(credentials)
             state = "disconnected"; busy = false
-            statusText = "Сессия отозвана"
-            errorText = "Войди в Telegram заново: предыдущая сессия больше не действует."
+            statusText = AppText("Session revoked")
+            errorText = AppText("Sign in to Telegram again. The previous session is no longer valid.")
         case "loggedOut":
             credentials.session = ""
             do { try CredentialStore.delete() }
-            catch { errorText = error.localizedDescription }
+            catch { errorText = AppText(verbatim: error.localizedDescription) }
             state = "disconnected"; busy = false; dialogs = []; accountName = ""
-            statusText = "Выход выполнен. Сессия Telegram отозвана."
+            statusText = AppText("Signed out. The Telegram session was revoked.")
         case "dialogs":
             dialogs = (object["items"] as? [[String: Any]] ?? []).compactMap { row in
                 guard let id = row["id"] as? String, let name = row["name"] as? String,
@@ -690,9 +713,9 @@ final class AppModel: ObservableObject {
             loadingDialogs = false
         case "simulation":
             simulationAllowed = object["allowed"] as? Bool ?? false
-            simulationReason = object["reason"] as? String ?? ""
+            simulationReason = AppText.field("reason", in: object)
         case "aiStatus":
-            aiStatus = object["message"] as? String ?? ""
+            aiStatus = AppText.field("message", in: object)
             if config.aiEnabled, aiFailureNotice.shouldNotify(
                 connection: object["connection"] as? String ?? "unchanged",
                 now: ProcessInfo.processInfo.systemUptime) {
@@ -709,17 +732,17 @@ final class AppModel: ObservableObject {
         let ruleAllowed = object["allowed"] as? Bool ?? false
         let deliveryEnabled = effectiveFilterEnabled
         let allowed = ruleAllowed && deliveryEnabled
-        let title = object["title"] as? String ?? "Telegram"
+        let title = AppText.field("title", in: object, fallback: "Telegram")
         let reason = ruleAllowed && !deliveryEnabled ?
-            "Фильтр выключен" : (object["reason"] as? String ?? "")
+            AppText("Filter off") : AppText.field("reason", in: object)
         let url = object["url"] as? String ?? "tg://"
         if allowed { passed += 1 } else { suppressed += 1 }
         activities.insert(Activity(title: title, reason: reason, allowed: allowed, url: url), at: 0)
         if activities.count > 50 { activities.removeLast() }
         if allowed {
-            let body = config.showPreview ? (object["text"] as? String ?? "Новое сообщение") : "Новое важное сообщение в Telegram"
+            let body = config.showPreview ? AppText.field("text", in: object, fallback: "New message").text : localized("New priority message in Telegram")
             let subtitle = object["kind"] as? String == "private" ? "" : object["sender"] as? String ?? ""
-            notify(title: title, subtitle: subtitle, body: body, url: url,
+            notify(title: title.text, subtitle: subtitle, body: body, url: url,
                 id: "tg-\(object["chatId"] ?? "")-\(object["messageId"] ?? "")")
         }
     }
@@ -728,10 +751,10 @@ final class AppModel: ObservableObject {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         notificationsAllowed = [.authorized, .provisional].contains(settings.authorizationStatus)
         switch settings.authorizationStatus {
-        case .authorized: notificationStatus = "Разрешены"
-        case .provisional: notificationStatus = "Доставляются тихо"
-        case .denied: notificationStatus = "Запрещены в macOS"
-        default: notificationStatus = "Нужно разрешение"
+        case .authorized: notificationStatus = AppText("Notifications allowed")
+        case .provisional: notificationStatus = AppText("Delivered quietly")
+        case .denied: notificationStatus = AppText("Blocked by macOS")
+        default: notificationStatus = AppText("Permission needed")
         }
     }
 
@@ -743,15 +766,15 @@ final class AppModel: ObservableObject {
                 let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
                 await refreshNotificationStatus()
                 if allowed && test {
-                    notify(title: "Telegram Focus", subtitle: "Проверка уведомлений",
-                        body: "Проверка доставки. Разреши TGFocus в выбранном фокусировании и заглуши обычный Telegram. Включай фильтр вручную и выключай его перед выходом из фокусирования.",
+                    notify(title: "Telegram Focus", subtitle: localized("Notification test"),
+                        body: localized("Delivery test. Allow TGFocus in your selected Focus and mute regular Telegram. In manual mode, turn the filter off before leaving Focus."),
                         url: "", id: UUID().uuidString)
                 } else if !allowed {
-                    errorText = "Разреши уведомления Telegram Focus в Системных настройках → Уведомления."
+                    errorText = AppText("Allow Telegram Focus in System Settings → Notifications.")
                 }
             } catch {
                 await refreshNotificationStatus()
-                errorText = "macOS не разрешила уведомления. Открой Системные настройки → Уведомления → Telegram Focus и включи разрешение, затем повтори тест."
+                errorText = AppText("macOS did not allow notifications. In System Settings → Notifications → Telegram Focus, enable notifications and repeat the test.")
             }
         }
     }
@@ -770,13 +793,13 @@ final class AppModel: ObservableObject {
     private func postNotification(_ content: UNNotificationContent, id: String) {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { [weak self] error in
             if error != nil {
-                DispatchQueue.main.async { self?.errorText = "macOS не приняла уведомление. Проверь разрешение в настройках." }
+                DispatchQueue.main.async { self?.errorText = AppText("macOS did not accept the notification. Check notification permissions in System Settings.") }
             }
         }
     }
 
     func loadDialogs() {
-        guard connected else { errorText = "Сначала подключи Telegram во вкладке «Подключение»."; return }
+        guard connected else { errorText = AppText("Connect Telegram under Connection first."); return }
         loadingDialogs = true
         send(["command": "dialogs"])
     }

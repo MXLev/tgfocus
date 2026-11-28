@@ -26,6 +26,7 @@ hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" \
 mounted=true
 test "$(readlink "$mount_point/Applications")" = /Applications
 test -s "$mount_point/Установка.txt"
+test -s "$mount_point/Install.txt"
 test -s "$mount_point/.DS_Store"
 test -s "$mount_point/.background.png"
 # Validate the distributed bundle before copying, as well as the installed copy.

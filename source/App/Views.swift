@@ -24,11 +24,11 @@ struct Panel<Content: View>: View {
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
-    let pages = [("overview", "Обзор", "slider.horizontal.3"),
-                 ("rules", "Правила", "line.3.horizontal.decrease.circle"),
-                 ("ai", "ИИ-фильтр", "sparkles"),
-                 ("connection", "Подключение", "link"),
-                 ("guide", "Как настроить", "questionmark.circle")]
+    var pages: [(String, String, String)] { [("overview", localized("Overview"), "slider.horizontal.3"),
+                 ("rules", localized("Rules"), "line.3.horizontal.decrease.circle"),
+                 ("ai", localized("AI filter"), "sparkles"),
+                 ("connection", localized("Connection"), "link"),
+                 ("guide", localized("Setup guide"), "questionmark.circle")] }
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
@@ -53,15 +53,19 @@ struct RootView: View {
                     }.buttonStyle(.plain)
                 }
                 Spacer()
+                Picker(localized("Language"), selection: Binding(get: { model.language }, set: model.setLanguage)) {
+                    Text(verbatim: "English").tag(AppLanguage.english)
+                    Text(verbatim: "Русский").tag(AppLanguage.russian)
+                }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
                         Circle().fill(model.statusColor).frame(width: 7, height: 7)
-                        Text(model.connected ? (model.accountName.isEmpty ? "Telegram подключён" : model.accountName) : "Нет подключения")
+                        Text(model.connected ? (model.accountName.isEmpty ? localized("Telegram connected") : model.accountName) : localized("Not connected"))
                             .font(.system(size: 11, weight: .medium)).lineLimit(1)
                     }
-                    Text(model.config.aiEnabled ? "ИИ-фильтр: внешний провайдер" : "Правила работают на этом Mac")
+                    Text(model.config.aiEnabled ? localized("AI filter uses an external provider") : localized("Rules run on this Mac"))
                         .font(.system(size: 10)).foregroundStyle(.secondary)
-                    Text("Версия \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—") · Apple Silicon")
+                    Text(localized("Version {0} · Apple Silicon", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"))
                         .font(.system(size: 10)).foregroundStyle(.tertiary)
                 }.padding(10)
             }
@@ -74,7 +78,7 @@ struct RootView: View {
                     if !model.errorText.isEmpty {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                            Text(model.errorText).font(.callout).textSelection(.enabled)
+                            Text(model.errorText.text).font(.callout).textSelection(.enabled)
                             Spacer()
                             Button { model.errorText = "" } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
                         }.padding(14).background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
@@ -90,16 +94,17 @@ struct RootView: View {
             }.background(Color(nsColor: .windowBackgroundColor).opacity(0.65))
         }
         .frame(minWidth: 960, minHeight: 680)
+        .environment(\.locale, Locale(identifier: model.language.rawValue))
         .tint(accent)
         .onChange(of: model.selectedPage) { model.simulationAllowed = nil }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refreshNotificationStatus() }
         }
-        .confirmationDialog("Выйти из Telegram Focus?", isPresented: $model.showLogoutConfirmation, titleVisibility: .visible) {
-            Button("Выйти и отозвать сессию", role: .destructive) { model.logout() }
-            Button("Отмена", role: .cancel) {}
+        .confirmationDialog(localized("Sign out of Telegram Focus?"), isPresented: $model.showLogoutConfirmation, titleVisibility: .visible) {
+            Button(localized("Sign out and revoke session"), role: .destructive) { model.logout() }
+            Button(localized("Cancel"), role: .cancel) {}
         } message: {
-            Text("Обычный Telegram продолжит работать. Для этого приложения потребуется войти заново.")
+            Text(localized("Your regular Telegram app will keep working. You’ll need to sign in to TGFocus again."))
         }
     }
 }
@@ -118,31 +123,31 @@ struct PageTitle: View {
 struct OverviewView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        PageTitle(title: "Только то, что важно.", subtitle: "Telegram остаётся рядом. Шум — за пределами внимания.")
+        PageTitle(title: localized("Your notification filter"), subtitle: localized("Choose which Telegram messages reach you."))
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 15) {
                 Label(model.filterTitle.uppercased(),
                       systemImage: model.effectiveFilterEnabled ? "checkmark.shield.fill" : "pause.circle.fill")
                     .font(.system(size: 11, weight: .bold)).tracking(1.2)
-                Text(model.effectiveFilterEnabled ? "Личное. Срочное. Твоё." : "Можно выдохнуть.")
+                Text(model.effectiveFilterEnabled ? localized("Listening for priority messages") : localized("Notifications paused"))
                     .font(.system(size: 24, weight: .semibold, design: .rounded))
-                Text(model.effectiveFilterEnabled ? "Покажем сообщения, которые подходят под твои правила." : "Telegram Focus сейчас не показывает уведомления.")
+                Text(model.effectiveFilterEnabled ? localized("Messages that match your rules can reach you.") : localized("Telegram Focus is currently quiet."))
                     .font(.system(size: 13)).opacity(0.85)
                 if !model.connected {
-                    Button("Подключить Telegram →") { model.selectedPage = "connection" }
+                    Button(localized("Connect Telegram →")) { model.selectedPage = "connection" }
                         .buttonStyle(.bordered).tint(.white)
                 } else {
                     HStack(spacing: 7) {
                         Circle().fill(.white).frame(width: 6, height: 6)
-                        Text(model.statusText).font(.caption)
+                        Text(model.statusText.text).font(.caption)
                     }
                 }
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 6) {
-                Toggle("Разрешить работу фильтра", isOn: model.filterBinding).labelsHidden().toggleStyle(.switch)
+                Toggle(localized("Enable the filter"), isOn: model.filterBinding).labelsHidden().toggleStyle(.switch)
                     .controlSize(.large).tint(.white.opacity(0.4))
-                Text(model.config.enabled ? "Главный фильтр: вкл." : "Главный фильтр: выкл.").font(.caption)
+                Text(model.config.enabled ? localized("Main filter on") : localized("Main filter off")).font(.caption)
             }
         }
         .padding(25).frame(maxWidth: .infinity, alignment: .leading)
@@ -151,33 +156,33 @@ struct OverviewView: View {
                                    startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
 
         HStack(spacing: 14) {
-            StatTile(number: "\(model.passed)", label: "Пропущено", icon: "bell.badge", color: .green)
-            StatTile(number: "\(model.suppressed)", label: "Заглушено", icon: "bell.slash", color: .secondary)
-            StatTile(number: "\(model.config.people.count)", label: "Важных людей", icon: "person.crop.circle.badge.checkmark", color: accent)
+            StatTile(number: "\(model.passed)", label: localized("Allowed"), icon: "bell.badge", color: .green)
+            StatTile(number: "\(model.suppressed)", label: localized("Suppressed"), icon: "bell.slash", color: .secondary)
+            StatTile(number: "\(model.config.people.count)", label: localized("Priority contacts added"), icon: "person.crop.circle.badge.checkmark", color: accent)
         }
         if !model.startupNotice.isEmpty {
-            Panel(title: "После обновления", icon: "info.circle") {
-                Text(model.startupNotice).font(.callout)
-                Button("Понятно") { model.startupNotice = "" }
+            Panel(title: localized("After the update"), icon: "info.circle") {
+                Text(model.startupNotice.text).font(.callout)
+                Button(localized("Got it")) { model.startupNotice = "" }
             }
         }
         AutomationSettingsView()
         if !model.notificationsAllowed {
-            Panel(title: "Разреши уведомления", icon: "bell") {
+            Panel(title: localized("Enable notifications"), icon: "bell") {
                 HStack {
-                    Text("macOS должна разрешить баннеры от Telegram Focus.").font(.callout).foregroundStyle(.secondary)
+                    Text(localized("Allow Telegram Focus to show banners in macOS.")).font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Разрешить") { model.requestNotifications() }.buttonStyle(.borderedProminent)
+                    Button(localized("Allow")) { model.requestNotifications() }.buttonStyle(.borderedProminent)
                 }
             }
         }
-        Panel(title: "Последние решения", icon: "clock.arrow.circlepath") {
+        Panel(title: localized("Recent decisions"), icon: "clock.arrow.circlepath") {
             if model.activities.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "tray").font(.system(size: 28)).foregroundStyle(.tertiary)
-                    Text("Здесь появятся решения по новым сообщениям")
+                    Text(localized("Decisions about new messages will appear here"))
                         .font(.callout).foregroundStyle(.secondary)
-                    Text("Без текста переписки. Журнал очищается при выходе.")
+                    Text(localized("Message text is excluded. The log clears when you quit."))
                         .font(.caption).foregroundStyle(.tertiary)
                 }.frame(maxWidth: .infinity).padding(.vertical, 20)
             } else {
@@ -186,21 +191,21 @@ struct OverviewView: View {
                         Image(systemName: item.allowed ? "bell.fill" : "bell.slash")
                             .foregroundStyle(item.allowed ? Color.green : .secondary).frame(width: 22)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(item.title).font(.system(size: 13, weight: .medium))
-                            Text(item.reason).font(.caption).foregroundStyle(.secondary)
+                            Text(item.title.text).font(.system(size: 13, weight: .medium))
+                            Text(item.reason.text).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text(item.date, style: .time).font(.caption).foregroundStyle(.tertiary)
                         Button { model.openTelegram(item.url) } label: { Image(systemName: "arrow.up.right") }
-                            .buttonStyle(.borderless).help("Открыть в Telegram")
+                            .buttonStyle(.borderless).help(localized("Open in Telegram"))
                     }
                     if item.id != model.activities.prefix(12).last?.id { Divider() }
                 }
-                Button("Очистить журнал") { model.activities = []; model.passed = 0; model.suppressed = 0 }
+                Button(localized("Clear log")) { model.activities = []; model.passed = 0; model.suppressed = 0 }
                     .buttonStyle(.link).font(.caption)
             }
         }
-        Text("Фильтр работает, пока приложение запущено, а Mac не спит. По умолчанию управление ручное. Авто-режим через «Команды» включается отдельно. Настрой разрешения во вкладке «Как настроить».")
+        Text(localized("Filtering runs while TGFocus is open and your Mac is awake. Control it manually or enable automation with Shortcuts. See Setup guide for notification permissions."))
             .font(.caption).foregroundStyle(.secondary)
     }
 }
@@ -227,41 +232,42 @@ struct RulesView: View {
     @EnvironmentObject var model: AppModel
     @ViewState<String> private var newKeyword = ""
     @ViewState<String?> private var picker: String?
-    @ViewState<String> private var testText = "Можешь срочно позвонить?"
+    @ViewState<String?> private var sampleDraft = nil
+    private var testText: String { sampleDraft ?? localized("Can you call me? It’s urgent.") }
     @ViewState<String> private var testKind = "private"
     @ViewState<String> private var testChat = ""
     @ViewState<String> private var testPerson = ""
     @ViewState<Bool> private var testMentioned = false
     @ViewState<Bool> private var testReplied = false
     var body: some View {
-        PageTitle(title: "Твои правила", subtitle: "Сохраняются автоматически. Применяются только к уведомлениям Telegram Focus.")
-        Panel(title: "Личные сообщения", icon: "bubble.left.and.bubble.right") {
-            Toggle("Пропускать все личные сообщения", isOn: $model.config.allPrivate)
+        PageTitle(title: localized("Your rules"), subtitle: localized("Changes save automatically and apply to Telegram Focus notifications."))
+        Panel(title: localized("Direct messages"), icon: "bubble.left.and.bubble.right") {
+            Toggle(localized("Allow all direct messages"), isOn: $model.config.allPrivate)
                 .onChange(of: model.config.allPrivate) { model.saveConfig() }
-            Text(model.config.allPrivate ? "Любая личка проходит. Группы и каналы по-прежнему фильтруются." : "Проходят важные люди и сообщения с ключевыми словами. Остальные — тихо.")
+            Text(model.config.allPrivate ? localized("All direct messages are allowed. Groups and channels still follow your rules.") : localized("Direct messages pass if they come from a priority contact or contain a keyword."))
                 .font(.caption).foregroundStyle(.secondary)
             Divider()
             HStack {
-                Text("Важные люди").font(.system(size: 13, weight: .medium))
+                Text(localized("Priority contacts")).font(.system(size: 13, weight: .medium))
                 Spacer()
-                Button("Добавить из Telegram", systemImage: "plus") { picker = "people"; model.loadDialogs() }
+                Button(localized("Add from Telegram"), systemImage: "plus") { picker = "people"; model.loadDialogs() }
             }
             if model.config.people.isEmpty {
-                Text("Пока никого. Добавленные люди проходят всегда, даже без текста: фото, голосовые, стикеры.")
+                Text(localized("No contacts yet. All direct messages from people added here pass, including photos, voice messages and stickers."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(model.config.people) { person in
                 HStack {
                     Label(person.name, systemImage: "person.crop.circle")
                     Spacer()
-                    Text("Всегда в личке").font(.caption).foregroundStyle(.secondary)
+                    Text(localized("Always allow direct messages")).font(.caption).foregroundStyle(.secondary)
                     Button { model.config.people.removeAll { $0.id == person.id }; model.saveConfig() } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless)
                 }
             }
         }
-        Panel(title: "Ключевые слова", icon: "text.magnifyingglass") {
-            Text("Достаточно одного совпадения. Регистр и «ё/е» не важны; «срочно» не совпадёт с «несрочно». Формы слов добавляются отдельно.")
+        Panel(title: localized("Keywords"), icon: "text.magnifyingglass") {
+            Text(localized("One match is enough. Matching ignores case and treats Russian ё and е alike. “Urgent” does not match “nonurgent”. Add other word forms separately."))
                 .font(.caption).foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(model.config.keywords, id: \.self) { word in
@@ -274,21 +280,21 @@ struct RulesView: View {
                 }
             }
             HStack {
-                TextField("Новое слово или фраза", text: $newKeyword).textFieldStyle(.roundedBorder).onSubmit(addKeyword)
-                Button("Добавить", action: addKeyword).disabled(newKeyword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                TextField(localized("New word or phrase"), text: $newKeyword).textFieldStyle(.roundedBorder).onSubmit(addKeyword)
+                Button(localized("Add"), action: addKeyword).disabled(newKeyword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        Panel(title: "Группы и каналы", icon: "person.3") {
+        Panel(title: localized("Groups and channels"), icon: "person.3") {
             HStack {
-                Text("Обычные сообщения заглушены. Для нужных чатов добавь исключения.").font(.caption).foregroundStyle(.secondary)
+                Text(localized("Messages from groups and channels are muted by default. Add an exception to allow a chat.")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Исключение", systemImage: "plus") { picker = "chats"; model.loadDialogs() }
+                Button(localized("Exception"), systemImage: "plus") { picker = "chats"; model.loadDialogs() }
             }
-            Toggle("Уведомлять об упоминаниях меня в группах", isOn: $model.config.allowMentions)
+            Toggle(localized("Notify me when I am mentioned in a group"), isOn: $model.config.allowMentions)
                 .onChange(of: model.config.allowMentions) { model.saveConfig() }
-            Toggle("Уведомлять об ответах на мои сообщения в группах", isOn: $model.config.allowReplies)
+            Toggle(localized("Notify me about replies to my messages in groups"), isOn: $model.config.allowReplies)
                 .onChange(of: model.config.allowReplies) { model.saveConfig() }
-            Text("Включённые обращения проходят без ключевых слов. При выключении сообщение всё ещё может пройти по другим правилам чата.")
+            Text(localized("Enabled mentions and replies pass without keywords. When disabled, the message can still match other rules for its chat."))
                 .font(.caption).foregroundStyle(.secondary)
             ForEach($model.config.chats) { $chat in
                 VStack(spacing: 8) {
@@ -297,45 +303,45 @@ struct RulesView: View {
                         Spacer()
                         Button { model.config.chats.removeAll { $0.id == chat.id }; model.saveConfig() } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
                     }
-                    Toggle(model.config.aiEnabled ? "Проверять важность (ИИ или локальные слова)" : "Только с ключевыми словами", isOn: $chat.keywordsOnly)
+                    Toggle(model.config.aiEnabled ? localized("Check priority using AI or local keywords") : localized("Require keywords"), isOn: $chat.keywordsOnly)
                         .font(.caption).onChange(of: chat.keywordsOnly) { model.saveConfig() }
                     Divider()
                 }
             }
         }
-        Panel(title: "Проверить правило", icon: "play.circle") {
-            Text("Проверяются только локальные правила, без обращения к ИИ. Фокусирование и mute-настройки реального чата не учитываются.")
+        Panel(title: localized("Try a rule"), icon: "play.circle") {
+            Text(localized("This test runs your local rules. It does not use AI, Focus or the actual chat’s mute settings."))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
-                Picker("Тип чата", selection: $testKind) {
-                    Text("Личка").tag("private")
-                    Text("Группа").tag("group")
-                    Text("Канал").tag("channel")
+                Picker(localized("Chat type"), selection: $testKind) {
+                    Text(localized("Direct message")).tag("private")
+                    Text(localized("Group")).tag("group")
+                    Text(localized("Channel")).tag("channel")
                 }.frame(width: 210)
                 if testKind == "private" {
-                    Picker("От кого", selection: $testPerson) {
-                        Text("Обычный собеседник").tag("")
+                    Picker(localized("From"), selection: $testPerson) {
+                        Text(localized("Other contact")).tag("")
                         ForEach(model.config.people) { Text($0.name).tag($0.id) }
                     }
                 } else {
-                    Picker("Чат", selection: $testChat) {
-                        Text("Обычный чат").tag("")
+                    Picker(localized("Chat"), selection: $testChat) {
+                        Text(localized("Other chat")).tag("")
                         ForEach(model.config.chats) { Text($0.name).tag($0.id) }
                     }
                 }
             }
-            TextField("Текст сообщения", text: $testText, axis: .vertical).lineLimit(2...4).textFieldStyle(.roundedBorder)
+            TextField(localized("Message text"), text: Binding(get: { testText }, set: { sampleDraft = $0 }), axis: .vertical).lineLimit(2...4).textFieldStyle(.roundedBorder)
             if testKind == "group" {
-                Toggle("Упоминание меня", isOn: $testMentioned).font(.caption)
-                Toggle("Ответ на моё сообщение", isOn: $testReplied).font(.caption)
+                Toggle(localized("Mention of me"), isOn: $testMentioned).font(.caption)
+                Toggle(localized("Reply to my message"), isOn: $testReplied).font(.caption)
             }
             HStack {
-                Button("Проверить") { model.simulate(text: testText, kind: testKind, chatId: testChat, senderId: testPerson, mentioned: testKind == "group" && testMentioned, replyToMe: testKind == "group" && testReplied) }
+                Button(localized("Test")) { model.simulate(text: testText, kind: testKind, chatId: testChat, senderId: testPerson, mentioned: testKind == "group" && testMentioned, replyToMe: testKind == "group" && testReplied) }
                     .buttonStyle(.borderedProminent).disabled(!model.helperReady)
                 if let allowed = model.simulationAllowed {
-                    Label(allowed ? "Пропустим" : "Заглушим", systemImage: allowed ? "checkmark.circle.fill" : "bell.slash.fill")
+                    Label(allowed ? localized("Would allow") : localized("Would suppress"), systemImage: allowed ? "checkmark.circle.fill" : "bell.slash.fill")
                         .foregroundStyle(allowed ? Color.green : .secondary)
-                    Text(model.simulationReason).font(.caption).foregroundStyle(.secondary)
+                    Text(model.simulationReason.text).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -345,10 +351,10 @@ struct RulesView: View {
         .onChange(of: testPerson) { model.simulationAllowed = nil }
         .onChange(of: testMentioned) { model.simulationAllowed = nil }
         .onChange(of: testReplied) { model.simulationAllowed = nil }
-        Panel(title: "Внешний вид уведомлений", icon: "bell.badge") {
-            Toggle("Показывать текст сообщения", isOn: $model.config.showPreview)
+        Panel(title: localized("Notification appearance"), icon: "bell.badge") {
+            Toggle(localized("Show message text"), isOn: $model.config.showPreview)
                 .onChange(of: model.config.showPreview) { model.saveConfig() }
-            Toggle("Звук уведомления", isOn: $model.config.playSound)
+            Toggle(localized("Notification sound"), isOn: $model.config.playSound)
                 .onChange(of: model.config.playSound) { model.saveConfig() }
         }
         .sheet(item: Binding(get: { picker.map { PickerMode(id: $0) } }, set: { picker = $0?.id })) { mode in
@@ -377,15 +383,15 @@ struct DialogPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(mode == "aiExcluded" ? "Не отправлять в ИИ" : mode == "people" ? "Важный собеседник" : "Исключение для чата").font(.title2.bold())
+                Text(mode == "aiExcluded" ? localized("Exclude from AI") : mode == "people" ? localized("Priority contact") : localized("Chat exception")).font(.title2.bold())
                 Spacer()
-                Button("Готово") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(localized("Done")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            TextField("Поиск по последним 500 диалогам", text: $search).textFieldStyle(.roundedBorder)
+            TextField(localized("Search your last 500 chats"), text: $search).textFieldStyle(.roundedBorder)
             if model.loadingDialogs {
-                ProgressView("Загружаю диалоги…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView(localized("Loading chats…")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !model.connected {
-                Text("Сначала подключи Telegram во вкладке «Подключение».")
+                Text(localized("Connect Telegram under Connection first."))
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(choices) { dialog in
@@ -395,7 +401,7 @@ struct DialogPicker: View {
                             .foregroundStyle(accent).frame(width: 28)
                         Text(dialog.name)
                         Spacer()
-                        Button(added ? "Добавлен" : "Добавить") {
+                        Button(added ? localized("Added") : localized("Add")) {
                             if mode == "aiExcluded" { model.config.aiExcludedChats.append(Person(id: dialog.id, name: dialog.name)) }
                             else if mode == "people" { model.config.people.append(Person(id: dialog.id, name: dialog.name)) }
                             else { model.config.chats.append(ChatRule(id: dialog.id, name: dialog.name)) }
@@ -403,9 +409,9 @@ struct DialogPicker: View {
                         }.disabled(added)
                     }.padding(.vertical, 4)
                 }.listStyle(.inset)
-                if choices.isEmpty { Text("Подходящих диалогов нет.").foregroundStyle(.secondary) }
+                if choices.isEmpty { Text(localized("No matching chats.")).foregroundStyle(.secondary) }
             }
-            if model.connected { Button("Обновить список") { model.loadDialogs() }.disabled(model.loadingDialogs) }
+            if model.connected { Button(localized("Refresh list")) { model.loadDialogs() }.disabled(model.loadingDialogs) }
         }.padding(24).frame(width: 560, height: 450)
     }
 }
@@ -416,71 +422,71 @@ struct ConnectionView: View {
     @ViewState<String> private var code = ""
     @ViewState<String> private var password = ""
     var body: some View {
-        PageTitle(title: "Подключение", subtitle: "Одна дополнительная сессия Telegram. Читаем новые сообщения, чтобы проверить правила.")
-        Panel(title: "Аккаунт Telegram", icon: "paperplane") {
+        PageTitle(title: localized("Connection"), subtitle: localized("TGFocus uses a separate Telegram session to check new messages against your rules."))
+        Panel(title: localized("Telegram account"), icon: "paperplane") {
             HStack {
                 Circle().fill(model.statusColor).frame(width: 8, height: 8)
-                Text(model.statusText).font(.callout)
+                Text(model.statusText.text).font(.callout)
                 if model.busy { ProgressView().controlSize(.small) }
                 Spacer()
             }
             if model.connected {
                 Text(model.accountName).font(.title3.bold())
-                Text("Вход сохранён в Связке ключей. При следующем запуске приложение подключится автоматически.")
+                Text(localized("Your sign-in is saved in Keychain. TGFocus will reconnect the next time it starts."))
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button("Обновить диалоги") { model.loadDialogs() }.disabled(model.loadingDialogs)
+                    Button(localized("Refresh chats")) { model.loadDialogs() }.disabled(model.loadingDialogs)
                     Spacer()
-                    Button("Выйти из аккаунта", role: .destructive) { model.showLogoutConfirmation = true }.disabled(model.busy)
+                    Button(localized("Sign out"), role: .destructive) { model.showLogoutConfirmation = true }.disabled(model.busy)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("1. Получи ключи приложения").font(.system(size: 14, weight: .semibold))
-                    Text("Открой my.telegram.org → API development tools. Создай приложение: название Personal Focus, короткое имя — своё уникальное латинское. Не используй слово Telegram в названии. Платформа Desktop. Скопируй API ID и API Hash сюда.")
+                    Text(localized("1. Get your application credentials")).font(.system(size: 14, weight: .semibold))
+                    Text(localized("Open my.telegram.org → API development tools. Create a Desktop app with a name such as Personal Focus and a unique short name in Latin letters. Leave “Telegram” out of the app name. Copy the API ID and API Hash here."))
                         .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                    Link("Открыть my.telegram.org ↗", destination: URL(string: "https://my.telegram.org/apps")!)
+                    Link(localized("Open my.telegram.org ↗"), destination: URL(string: "https://my.telegram.org/apps")!)
                 }
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("API ID").font(.caption).foregroundStyle(.secondary)
-                        TextField("Например, 12345678", text: $model.credentials.apiId).textFieldStyle(.roundedBorder)
+                        TextField(localized("e.g. 12345678"), text: $model.credentials.apiId).textFieldStyle(.roundedBorder)
                     }.frame(width: 190)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("API Hash").font(.caption).foregroundStyle(.secondary)
-                        SecureField("32 символа", text: $model.credentials.apiHash).textFieldStyle(.roundedBorder)
+                        SecureField(localized("32 characters"), text: $model.credentials.apiHash).textFieldStyle(.roundedBorder)
                     }
                 }.disabled(model.busy || model.authStep)
                 if model.authStep {
                     Divider()
-                    Text("2. Войди в Telegram").font(.system(size: 14, weight: .semibold))
+                    Text(localized("2. Sign in to Telegram")).font(.system(size: 14, weight: .semibold))
                     switch model.state {
                     case "phone":
                         Button { model.authAction("qr") } label: {
-                            Label("Войти по QR-коду — без ожидания сообщения", systemImage: "qrcode")
+                            Label(localized("Sign in with a QR code"), systemImage: "qrcode")
                         }.buttonStyle(.borderedProminent).disabled(model.busy)
-                        Text("Или используй номер телефона:").font(.caption).foregroundStyle(.secondary)
+                        Text(localized("Or use your phone number")).font(.caption).foregroundStyle(.secondary)
                         HStack {
-                            TextField("Номер телефона: +7…", text: $phone).textFieldStyle(.roundedBorder)
+                            TextField(localized("Phone number, e.g. +1…"), text: $phone).textFieldStyle(.roundedBorder)
                                 .onSubmit { model.auth(command: "phone", value: phone) }
-                            Button("Получить код") { model.auth(command: "phone", value: phone) }
+                            Button(localized("Get code")) { model.auth(command: "phone", value: phone) }
                                 .buttonStyle(.borderedProminent).disabled(model.busy || phone.isEmpty)
                         }
                     case "code":
-                        Label("Способ доставки: \(model.deliveryMethod)", systemImage: "envelope")
+                        Label(localized("Delivery method: {0}", model.deliveryMethod), systemImage: "envelope")
                             .font(.callout).foregroundStyle(.secondary)
                         HStack {
-                            SecureField("Код входа", text: $code).textFieldStyle(.roundedBorder)
+                            SecureField(localized("Login code"), text: $code).textFieldStyle(.roundedBorder)
                                 .onSubmit { model.auth(command: "code", value: code); code = "" }
-                            Button("Войти") { model.auth(command: "code", value: code); code = "" }
+                            Button(localized("Sign in to Telegram")) { model.auth(command: "code", value: code); code = "" }
                                 .buttonStyle(.borderedProminent).disabled(model.busy || code.isEmpty)
                         }
                         HStack {
-                            Button("Код не пришёл — войти по QR") { code = ""; model.authAction("qr") }
+                            Button(localized("No code? Sign in with QR")) { code = ""; model.authAction("qr") }
                                 .disabled(model.busy)
                             if model.canResend {
                                 TimelineView(.periodic(from: .now, by: 1)) { context in
                                     let remaining = max(0, Int(ceil(model.resendAt.timeIntervalSince(context.date))))
-                                    Button(remaining > 0 ? "Повторить через \(remaining) сек." : "Повторить доставку") { model.authAction("resend") }
+                                    Button(remaining > 0 ? localized("Retry in {0} seconds", remaining) : localized("Resend code")) { model.authAction("resend") }
                                         .disabled(model.busy || remaining > 0)
                                 }
                             }
@@ -490,63 +496,63 @@ struct ConnectionView: View {
                             if let image = model.qrImage {
                                 Image(nsImage: image).interpolation(.none).resizable().scaledToFit()
                                     .frame(width: 200, height: 200).padding(18).background(.white, in: RoundedRectangle(cornerRadius: 14))
-                                    .accessibilityLabel("QR-код для входа в Telegram Focus")
+                                    .accessibilityLabel(localized("QR code to sign in to Telegram Focus"))
                             } else {
-                                ProgressView("Готовлю QR-код…").frame(width: 236, height: 236)
+                                ProgressView(localized("Preparing QR code…")).frame(width: 236, height: 236)
                             }
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("Открой Telegram на телефоне").font(.headline)
-                                Text("Настройки → Устройства → Подключить устройство. Наведи камеру на этот QR-код и подтверди вход.")
+                                Text(localized("Open Telegram on your phone")).font(.headline)
+                                Text(localized("Go to Settings → Devices → Link Desktop Device. Point the camera at this QR code and confirm."))
                                     .font(.callout).foregroundStyle(.secondary)
                                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                                    Text("QR действует ещё \(max(0, Int(ceil(model.qrExpiresAt.timeIntervalSince(context.date))))) сек.")
+                                    Text(localized("QR code expires in {0} seconds", max(0, Int(ceil(model.qrExpiresAt.timeIntervalSince(context.date))))))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
                     case "qrExpired":
-                        Button("Обновить QR", systemImage: "arrow.clockwise") { model.authAction("qr") }
+                        Button(localized("Refresh QR"), systemImage: "arrow.clockwise") { model.authAction("qr") }
                             .buttonStyle(.borderedProminent).disabled(model.busy)
                     case "authUnsupported":
-                        Button("Войти по QR-коду", systemImage: "qrcode") { model.authAction("qr") }
+                        Button(localized("Sign in with QR"), systemImage: "qrcode") { model.authAction("qr") }
                             .buttonStyle(.borderedProminent).disabled(model.busy)
                     case "password":
                         HStack {
-                            SecureField("Пароль двухэтапной аутентификации", text: $password).textFieldStyle(.roundedBorder)
+                            SecureField(localized("Two-step verification password"), text: $password).textFieldStyle(.roundedBorder)
                                 .onSubmit { model.auth(command: "password", value: password); password = "" }
-                            Button("Продолжить") { model.auth(command: "password", value: password); password = "" }
+                            Button(localized("Continue")) { model.auth(command: "password", value: password); password = "" }
                                 .buttonStyle(.borderedProminent).disabled(model.busy || password.isEmpty)
                         }
                     default: EmptyView()
                     }
-                    Button("Выбрать другой способ входа") { code = ""; password = ""; model.authAction("cancelAuth") }
+                    Button(localized("Choose another sign-in method")) { code = ""; password = ""; model.authAction("cancelAuth") }
                         .buttonStyle(.link).disabled(model.busy)
                 } else {
-                    Button(model.credentials.session.isEmpty ? "Подключить" : "Переподключить") { model.connect() }
+                    Button(model.credentials.session.isEmpty ? localized("Connect") : localized("Reconnect")) { model.connect() }
                         .buttonStyle(.borderedProminent).disabled(model.busy || !model.helperReady)
                 }
             }
-            Text("Пароль и код не сохраняются. API-ключи и сессия хранятся в Связке ключей этого Mac.")
+            Text(localized("Your login code and password are not saved. Your API credentials and session are stored in this Mac’s Keychain."))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        Panel(title: "Уведомления macOS", icon: "bell") {
+        Panel(title: localized("macOS notifications"), icon: "bell") {
             HStack {
-                Label(model.notificationStatus, systemImage: model.notificationsAllowed ? "checkmark.circle.fill" : "exclamationmark.circle")
+                Label(model.notificationStatus.text, systemImage: model.notificationsAllowed ? "checkmark.circle.fill" : "exclamationmark.circle")
                     .foregroundStyle(model.notificationsAllowed ? Color.green : .orange)
                 Spacer()
-                Button("Тестовое уведомление") { model.requestNotifications(test: true) }
+                Button(localized("Test notification")) { model.requestNotifications(test: true) }
             }
-            Button("Открыть настройки уведомлений") { model.openSettings("com.apple.Notifications-Settings.extension") }.buttonStyle(.link)
+            Button(localized("Open notification settings")) { model.openSettings("com.apple.Notifications-Settings.extension") }.buttonStyle(.link)
         }
-        Panel(title: "Модуль Telegram", icon: "network") {
+        Panel(title: localized("Telegram worker"), icon: "network") {
             HStack {
-                Label(model.helperReady ? "Работает" : "Остановлен", systemImage: model.helperReady ? "checkmark.circle" : "xmark.circle")
+                Label(model.helperReady ? localized("Running") : localized("Stopped"), systemImage: model.helperReady ? "checkmark.circle" : "xmark.circle")
                 Spacer()
                 if !model.helperReady {
-                    Button("Перезапустить модуль") { model.startHelper() }
+                    Button(localized("Restart worker")) { model.startHelper() }
                 }
             }
-            Text("Соединение идёт напрямую к Telegram. По умолчанию правила локальные. Если включён ИИ-фильтр, подходящий текст отправляется выбранному провайдеру; исключения настраиваются отдельно. Приложение не отправляет сообщения в чаты и не отмечает их прочитанными.")
+            Text(localized("TGFocus connects directly to Telegram. Rules run locally by default. When AI is enabled, eligible text goes to the selected provider. You can exclude chats from AI. TGFocus does not send chat messages or mark them as read."))
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -555,85 +561,85 @@ struct ConnectionView: View {
 struct GuideView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        PageTitle(title: "Первая настройка", subtitle: "Пройди шаги по порядку. Python не нужен. «Команды» и ИИ подключаются по желанию.")
-        Panel(title: "1. Установи и открой приложение", icon: "square.and.arrow.down") {
-            Text("Открой скачанный DMG, перетащи Telegram Focus в Applications (Программы), извлеки образ диска и запусти приложение из Программ.")
+        PageTitle(title: localized("First-time setup"), subtitle: localized("Follow these steps to get started. Python is bundled. Shortcuts and AI are optional."))
+        Panel(title: localized("1. Install and open the app"), icon: "square.and.arrow.down") {
+            Text(localized("Open the downloaded DMG, drag Telegram Focus to Applications, eject the disk image and launch the app from Applications."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("Если macOS блокирует первый запуск, открой Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть». Разрешай запуск только для сборки из репозитория MXLev/tgfocus; отключать защиту macOS не нужно.")
+            Text(localized("If macOS blocks the first launch, go to System Settings → Privacy & Security → Open Anyway. Do this only for a build you chose to download from MXLev/tgfocus. Leave macOS security enabled."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("Найди самолётик в строке меню → «Открыть настройки…». Значка в Dock нет — это нормально.")
+            Text(localized("In the menu bar, select the paper plane → Open settings. TGFocus runs in the menu bar without a Dock icon."))
                 .font(.callout).foregroundStyle(.secondary)
         }
-        Panel(title: "2. Подключи свой Telegram", icon: "link") {
-            Text("Открой my.telegram.org/apps, войди в свой аккаунт Telegram и получи API ID и API Hash в разделе API development tools. Если ключи уже есть, используй их. Для регистрации можно выбрать название Personal Focus, уникальное короткое имя латиницей и платформу Desktop.")
+        Panel(title: localized("2. Connect your Telegram account"), icon: "link") {
+            Text(localized("Sign in at my.telegram.org/apps and get your API ID and API Hash under API development tools. You can reuse existing credentials. For a new app, choose Desktop, a name such as Personal Focus and a unique short name in Latin letters."))
                 .font(.callout).foregroundStyle(.secondary)
-            Link("Получить API ID и API Hash", destination: URL(string: "https://my.telegram.org/apps")!)
-            Text("Во вкладке «Подключение» введи оба значения и нажми «Подключить», затем «Войти по QR-коду». На телефоне: Telegram → Настройки → Устройства → Подключить устройство. Отсканируй QR и подтверди вход. Если Telegram попросит пароль двухэтапной аутентификации, введи его в приложении. Можно также войти по номеру и коду.")
+            Link(localized("Get API ID and API Hash"), destination: URL(string: "https://my.telegram.org/apps")!)
+            Text(localized("Enter both values under Connection and select Connect, then Sign in with QR. On your phone, open Telegram → Settings → Devices → Link Desktop Device. Scan and confirm. Enter your two-step verification password if requested. You can also sign in using a phone number and a code."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("Ключи, код входа, пароль и сессию никому не отправляй. После подключения в приложении появится статус аккаунта.")
+            Text(localized("Keep your keys, login code, password and session private. Once connected, your account status appears in the app."))
                 .font(.caption).foregroundStyle(.secondary)
-            Button("К подключению →") { model.selectedPage = "connection" }.buttonStyle(.link)
+            Button(localized("Go to Connection →")) { model.selectedPage = "connection" }.buttonStyle(.link)
         }
-        Panel(title: "3. Выбери, что для тебя важно", icon: "line.3.horizontal.decrease.circle") {
-            Text("В «Правилах» добавь важных людей и ключевые слова. От важных людей проходят все личные сообщения; от остальных — сообщения с нужными словами, если ты не разрешил все личные.")
+        Panel(title: localized("3. Choose what matters to you"), icon: "line.3.horizontal.decrease.circle") {
+            Text(localized("Under Rules, add priority contacts and keywords. All direct messages from priority contacts pass. Other direct messages need a keyword unless you allow all direct messages."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("Для групп и каналов добавь нужные исключения. Уведомления об упоминаниях и ответах на твои сообщения включаются отдельно. Чаты и темы форумов, заглушённые в Telegram, останутся тихими даже при совпадении ключевого слова.")
+            Text(localized("Add exceptions for the groups and channels you want to hear from. Mentions and replies have separate switches. Chats and forum topics muted in Telegram stay quiet even when a keyword matches."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("Кнопка «Проверить» позволяет проверить пример без отправки сообщения. Она проверяет правила, но не системные разрешения и настройки реального чата.")
+            Text(localized("Select Test to try a sample message locally. This checks the rules without checking system permissions or changing a real chat."))
                 .font(.caption).foregroundStyle(.secondary)
-            Button("К правилам →") { model.selectedPage = "rules" }.buttonStyle(.link)
+            Button(localized("Go to Rules →")) { model.selectedPage = "rules" }.buttonStyle(.link)
         }
-        Panel(title: "4. Разреши уведомления", icon: "bell.badge") {
-            Text("Нажми «Разрешить уведомления» и подтверди системный запрос. В Системные настройки → Уведомления → Telegram Focus включи допуск уведомлений и баннеры.")
+        Panel(title: localized("4. Allow notifications"), icon: "bell.badge") {
+            Text(localized("Select Allow notifications and confirm the macOS prompt. In System Settings → Notifications → Telegram Focus, allow notifications and banners."))
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
-                Button("Разрешить уведомления") { model.requestNotifications() }.buttonStyle(.borderedProminent)
-                Button("Открыть уведомления macOS") { model.openSettings("com.apple.Notifications-Settings.extension") }
+                Button(localized("Allow notifications")) { model.requestNotifications() }.buttonStyle(.borderedProminent)
+                Button(localized("Open macOS notifications")) { model.openSettings("com.apple.Notifications-Settings.extension") }
             }
-            Text("В «Обзоре» включи главный переключатель, когда захочешь получать отфильтрованные уведомления. При первом запуске он выключен; управление ручное.")
+            Text(localized("When you want filtered notifications, enable the main filter in Overview. It starts off on a new installation, with manual control."))
                 .font(.callout).foregroundStyle(.secondary)
-            Button("К обзору →") { model.selectedPage = "overview" }.buttonStyle(.link)
+            Button(localized("Go to Overview →")) { model.selectedPage = "overview" }.buttonStyle(.link)
         }
-        Panel(title: "5. Настрой режим фокусирования macOS", icon: "moon") {
-            Text("Открой Системные настройки → Фокусирование → «Не беспокоить» или создай свой режим. В разделе «Приложения» выбери «Разрешить уведомления от» и добавь Telegram Focus. Обычный Telegram оставь вне списка разрешённых приложений.")
+        Panel(title: localized("5. Configure macOS Focus"), icon: "moon") {
+            Text(localized("Open System Settings → Focus → Do Not Disturb, or create a Focus. Under Apps, choose Allow Notifications From and add Telegram Focus. Leave the regular Telegram app off the allowed list."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("В настройках уведомлений обычного Telegram отключи неотложные уведомления, если такой переключатель доступен, чтобы он не обходил фильтр.")
+            Text(localized("In the regular Telegram app’s notification settings, turn off Time Sensitive notifications if available so they do not bypass Focus."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("Включай главный фильтр TGFocus вручную вместе с фокусированием macOS. Перед выключением фокусирования выключай фильтр TGFocus — иначе обычный Telegram и TGFocus могут показать одно сообщение дважды.")
+            Text(localized("In manual mode, turn TGFocus on when you enter Focus. Switch TGFocus off before leaving Focus to avoid duplicate banners from Telegram."))
                 .font(.caption).foregroundStyle(.secondary)
-            Button("Открыть фокусирование") { model.openSettings("com.apple.Focus-Settings.extension") }.buttonStyle(.borderedProminent)
+            Button(localized("Open Focus settings")) { model.openSettings("com.apple.Focus-Settings.extension") }.buttonStyle(.borderedProminent)
         }
-        Panel(title: "6. Проверь, что всё работает", icon: "checkmark.shield") {
-            Text("Включи настроенный режим через Пункт управления → Фокусирование. В «Обзоре» включи фильтр TGFocus, затем нажми «Тестовое уведомление»: должен появиться баннер TGFocus.")
+        Panel(title: localized("6. Test your setup"), icon: "checkmark.shield") {
+            Text(localized("Turn on your configured Focus in Control Center → Focus. Enable the filter in Overview and select Test notification. A TGFocus banner should appear."))
                 .font(.callout).foregroundStyle(.secondary)
-            Button("Тестовое уведомление") { model.requestNotifications(test: true) }
-            Text("Попроси другого человека написать «срочно» в незаглушённую личку. Проверь реальный баннер, а не только запись в журнале. Сообщение, не подходящее под твои правила, и сообщение из заглушённого чата должны остаться тихими.")
+            Button(localized("Test notification")) { model.requestNotifications(test: true) }
+            Text(localized("Ask someone to send a matching keyword in an unmuted direct chat and check that a banner appears. Messages outside your rules and messages from muted chats should stay quiet."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("Выключи главный фильтр TGFocus, затем выключи фокусирование macOS. Попроси отправить ещё одно сообщение: TGFocus должен молчать, обычный Telegram сможет показать своё уведомление. Снова включи фокусирование и главный фильтр, чтобы вернуть доставку TGFocus.")
+            Text(localized("Turn off the TGFocus filter, then turn off macOS Focus. Ask for another message. TGFocus should stay quiet while regular Telegram can notify you. Turn Focus and the filter back on to resume TGFocus delivery."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("Если баннера нет, проверь подключение Telegram, разрешение уведомлений macOS, список разрешённых приложений выбранного режима и mute самого чата.")
+            Text(localized("If no banner appears, check your Telegram connection, macOS notification permissions, the Focus app list and the chat’s mute setting."))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        Panel(title: "Готово — как пользоваться дальше", icon: "sun.max") {
-            Text("Включай и выключай фильтр самостоятельно. Главный выключатель в меню и в настройках всегда останавливает доставку. Вне фокусирования возможны дубли с Telegram, если оставить фильтр включённым.")
+        Panel(title: localized("Everyday use"), icon: "sun.max") {
+            Text(localized("Switch the filter on and off from the menu or settings. The main switch always stops delivery when off. Leaving TGFocus on outside Focus can cause duplicate banners from Telegram."))
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
-            Text("Закрытие окна настроек оставляет фильтр работающим. Чтобы полностью остановить приложение, нажми самолётик → «Завершить Telegram Focus». Во сне, при выключенном Mac или без интернета новые сообщения не обрабатываются.")
+            Text(localized("Closing settings leaves the filter running. To quit, select the paper plane → Quit Telegram Focus. Messages cannot be processed while the Mac is asleep, powered off or offline."))
                 .font(.caption).foregroundStyle(.secondary)
-            Text("Ключевые слова проверяются в тексте и подписях к медиа. Голосовые не расшифровываются, звонки и секретные чаты не поддерживаются.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        Panel(title: "По желанию: авто-режим через «Команды»", icon: "arrow.triangle.2.circlepath") {
-            ShortcutGuideContent()
-            Text("В «Обзоре» выбери интервал проверки. Изменение замечается при следующем опросе; до него после выхода из Focus возможны дубли с Telegram. При ошибке команды доставка приостанавливается. Главный выключатель останавливает и доставку, и опрос.")
+            Text(localized("Keywords match message text and media captions. Voice transcription, calls and secret chats are not supported."))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        Panel(title: "По желанию: ИИ вместо ключевых слов", icon: "sparkles") {
-            Text("Открой «ИИ-фильтр». Сначала добавь диалоги в «Никогда не отправлять в ИИ». Выбери OpenRouter или DeepSeek, сохрани свой API-ключ, проверь ID модели и тариф. Укажи порог важности и лимит запросов. Затем включи отправку сообщений в ИИ и проверь на тестовом тексте.")
+        Panel(title: localized("Optional: automate with Shortcuts"), icon: "arrow.triangle.2.circlepath") {
+            ShortcutGuideContent().id(model.language)
+            Text(localized("Choose the check interval in Overview. After you leave Focus, duplicate notifications are possible until the next check. A shortcut error pauses delivery. Turning off the main filter stops both delivery and checks."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        Panel(title: localized("Optional: use AI to assess priority"), icon: "sparkles") {
+            Text(localized("Open AI filter. First add sensitive chats under Never send to AI. Choose OpenRouter or DeepSeek, save your API key and check the model ID and pricing. Set a minimum priority and hourly limit, then enable AI and test it with a sample."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text("Сообщения уходят внешнему провайдеру только при включённом ИИ и работающем фильтре. Отправляются первые 4000 символов, без истории и вложений. Исключённые и заглушённые чаты не отправляются. При ошибке или лимите действуют локальные правила. Проверка правил во вкладке «Правила» всегда локальная.")
+            Text(localized("During filtering, eligible messages go to the provider only when AI and delivery are enabled. TGFocus sends the first 4,000 characters without history or attachments. Excluded and muted chats are skipped. Local rules take over on errors or limits. The Rules tab’s test always runs locally."))
                 .font(.caption).foregroundStyle(.secondary)
-            Button("К ИИ-фильтру →") { model.selectedPage = "ai" }.buttonStyle(.link)
+            Button(localized("Go to AI filter →")) { model.selectedPage = "ai" }.buttonStyle(.link)
         }
     }
 }

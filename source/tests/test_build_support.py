@@ -112,7 +112,10 @@ class BuildLifetimeTests(unittest.TestCase):
             root = Path(temporary)
             source = root / 'source'
             source.mkdir()
-            (root / 'README.md').write_text('test')
+            (source / 'Helper').mkdir()
+            (source / 'Helper/ru.json').write_text('{}')
+            for name in ('README.md', 'README.ru.md'):
+                (root / name).write_text('test')
             helper = root / 'helper'
             helper.mkdir()
             (helper / 'focus-worker').write_text('worker')

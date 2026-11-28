@@ -43,7 +43,7 @@ swiftc -module-cache-path "$build/swift-cache" \
   "$repo_root/source/DmgBackground.swift" -o "$build/make-dmg-background"
 "$build/make-dmg-background" "$build/dmg-background.png"
 PATH="$packaging_tools:$PATH" "$python" -m dmgbuild -s "$repo_root/source/dmg_settings.py" \
-  -D "app=$app" -D "guide=$repo_root/INSTALL.ru.md" \
+  -D "app=$app" -D "guide=$repo_root/INSTALL.md" -D "guide_ru=$repo_root/INSTALL.ru.md" \
   -D "background=$build/dmg-background.png" "Telegram Focus" "$output"
 hdiutil verify "$output"
 (cd "$repo_root/dist" && shasum -a 256 TGFocus-unsigned-arm64.dmg > TGFocus-unsigned-arm64.dmg.sha256)
