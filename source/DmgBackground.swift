@@ -20,7 +20,8 @@ func label(_ text: String, y: CGFloat, size: CGFloat, bold: Bool = false) {
     ])
 }
 label("Telegram Focus", y: 343, size: 28, bold: true)
-label("Перетащите приложение в Applications", y: 300, size: 18)
+label("Drag Telegram Focus to Applications", y: 312, size: 18)
+label("Перетащите приложение в Applications", y: 284, size: 15)
 
 let arrow = NSBezierPath()
 arrow.move(to: NSPoint(x: 280, y: 210))

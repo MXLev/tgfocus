@@ -1,4 +1,5 @@
 """Windows-local settings and current-user DPAPI credentials; no plaintext secrets on disk."""
+from ui_language import msg
 import copy
 import ctypes
 import json
@@ -11,7 +12,7 @@ from pathlib import Path
 
 DEFAULT_CONFIG = {
     "enabled": False, "allPrivate": False,
-    "keywords": ["срочно", "позвони", "перезвони", "нужна помощь", "экстренно"],
+    "keywords": ["urgent", "call me", "call back", "need help", "emergency"],
     "people": [], "chats": [], "showPreview": True, "playSound": True,
     "allowMentions": True, "allowReplies": True, "windowsFocusAutomation": False,
     "aiEnabled": False, "aiProvider": "openrouter", "aiModel": "openrouter/free",
@@ -33,7 +34,7 @@ def _reject_secrets(value):
     if isinstance(value, dict):
         for key, child in value.items():
             if re.sub(r"[^a-z]", "", str(key).lower()) in _SECRET_FIELDS:
-                raise StorageError("Секретные поля нельзя сохранять в настройках. Используй защищённое хранилище.")
+                raise StorageError(msg("Secrets cannot be stored in settings. Use protected storage."))
             _reject_secrets(child)
     elif isinstance(value, list):
         for child in value:
@@ -42,19 +43,19 @@ def _reject_secrets(value):
 
 def normalize_config(config):
     if not isinstance(config, dict):
-        raise StorageError("Неверный формат настроек.")
+        raise StorageError(msg("Invalid settings format."))
     _reject_secrets(config)
     result = copy.deepcopy(DEFAULT_CONFIG)
     for key in ("enabled", "allPrivate", "showPreview", "playSound", "allowMentions", "allowReplies",
                 "windowsFocusAutomation", "aiEnabled", "startupOfferShown"):
         value = config.get(key, result[key])
         if not isinstance(value, bool):
-            raise StorageError("Переключатели настроек должны содержать логические значения.")
+            raise StorageError(msg("Switch settings must be Boolean values."))
         result[key] = value
     for key in ("people", "chats", "aiExcludedChats"):
         values = config.get(key, [])
         if not isinstance(values, list):
-            raise StorageError("Неверный формат списка диалогов.")
+            raise StorageError(msg("Invalid chat list format."))
         seen = set()
         for item in values[:500]:
             if not isinstance(item, dict):
@@ -69,7 +70,7 @@ def normalize_config(config):
             seen.add(identifier)
     words = config.get("keywords", result["keywords"])
     if not isinstance(words, list):
-        raise StorageError("Неверный формат ключевых слов.")
+        raise StorageError(msg("Invalid keyword list format."))
     result["keywords"] = list(dict.fromkeys(str(word).strip()[:200] for word in words[:500] if str(word).strip()))
     provider = config.get("aiProvider", "openrouter")
     result["aiProvider"] = provider if provider in ("openrouter", "deepseek") else "openrouter"
@@ -112,6 +113,11 @@ class ConfigStore:
         self.path = Path(directory) / "rules.json"
         self.load_failed = False
 
+    def save_language(self, language):
+        if language not in ("en", "ru"):
+            raise ValueError("Unsupported language")
+        _atomic_write(self.path.with_name("language"), language.encode("ascii"))
+
     def load(self):
         try:
             raw = _read_bounded(self.path, _MAX_CONFIG_BYTES)
@@ -120,18 +126,18 @@ class ConfigStore:
             return copy.deepcopy(DEFAULT_CONFIG)
         except Exception:
             self.load_failed = True
-            raise StorageError("Не удалось прочитать настройки TGFocus.") from None
+            raise StorageError(msg("Could not read TGFocus settings.")) from None
         try:
             result = normalize_config(json.loads(raw))
         except Exception:
             self.load_failed = True
-            raise StorageError("Не удалось прочитать настройки TGFocus. Исходный файл не изменён.") from None
+            raise StorageError(msg("Could not read TGFocus settings. The original file was preserved.")) from None
         self.load_failed = False
         return result
 
     def save(self, config):
         if self.load_failed:
-            raise StorageError("Исходный файл настроек защищён от перезаписи после ошибки чтения. Восстанови его и перезапусти TGFocus.")
+            raise StorageError(msg("The original settings are protected after a read error. Restore the file and restart TGFocus."))
         normalized = normalize_config(config)
         try:
             data = json.dumps(normalized, ensure_ascii=False).encode("utf-8")
@@ -139,7 +145,7 @@ class ConfigStore:
                 raise ValueError("Oversized configuration")
             _atomic_write(self.path, data)
         except Exception:
-            raise StorageError("Не удалось сохранить настройки TGFocus.") from None
+            raise StorageError(msg("Could not save TGFocus settings.")) from None
 
 
 class _DataBlob(ctypes.Structure):
@@ -148,7 +154,7 @@ class _DataBlob(ctypes.Structure):
 
 def _dpapi(data, *, protect):
     if sys.platform != "win32":
-        raise StorageError("Защищённое хранилище DPAPI доступно только на Windows.")
+        raise StorageError(msg("DPAPI protected storage is only available on Windows."))
     crypt = ctypes.WinDLL("crypt32", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     blob_pointer = ctypes.POINTER(_DataBlob)
@@ -171,7 +177,7 @@ def _dpapi(data, *, protect):
         ok = crypt.CryptUnprotectData(ctypes.byref(incoming), None, None, None, None, 1, ctypes.byref(outgoing))
     try:
         if not ok or not outgoing.data:
-            raise StorageError("Windows не разрешила доступ к защищённым данным TGFocus.")
+            raise StorageError(msg("Windows denied access to protected TGFocus data."))
         return ctypes.string_at(outgoing.data, outgoing.size)
     finally:
         if outgoing.data:
@@ -188,7 +194,7 @@ class CredentialVault:
         except FileNotFoundError:
             return {}
         except Exception:
-            raise StorageError("Не удалось прочитать защищённые данные TGFocus.") from None
+            raise StorageError(msg("Could not read protected TGFocus data.")) from None
         try:
             if not encrypted.startswith(_VAULT_HEADER):
                 raise ValueError("Invalid vault")
@@ -200,7 +206,7 @@ class CredentialVault:
                 raise ValueError("Invalid vault root")
             return result
         except Exception:
-            raise StorageError("Не удалось открыть защищённые данные TGFocus для этого пользователя Windows.") from None
+            raise StorageError(msg("Could not open protected TGFocus data for this Windows user.")) from None
 
     def save(self, credentials):
         try:
@@ -212,4 +218,4 @@ class CredentialVault:
             encrypted = _dpapi(data, protect=True)
             _atomic_write(self.path, _VAULT_HEADER + encrypted)
         except Exception:
-            raise StorageError("Не удалось сохранить защищённые данные TGFocus.") from None
+            raise StorageError(msg("Could not save protected TGFocus data.")) from None

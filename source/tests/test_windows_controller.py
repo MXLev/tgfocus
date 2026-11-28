@@ -88,6 +88,49 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), original)
         self.assertTrue(controller.bridge.commands[-1]['config']['enabled'])
 
+    def test_language_switch_updates_window_and_history_without_touching_user_data(self):
+        from ui_language import msg
+        from localization import localized_fields
+        import ui_language
+        self.controller.update_config({"keywords": ["Помощь {0}"], "enabled": True})
+        window = SettingsWindow(self.controller)
+        self.addCleanup(window.deleteLater)
+        self.assertEqual(window.filter_status.text(), "Filter on")
+        self.assertEqual(window.language.currentData(), "en")
+        window.keywords.setPlainText("unsaved {0}")
+        window.api_hash.setText("draft hash")
+        window.test_text.setPlainText("Filter off")
+        window.show_page("rules")
+        # A real chat name identical to a label must stay verbatim.
+        fields = dict(title="Filter off", text="Priority contacts", reason=msg("Keyword: {0}", "Помощь {0}"))
+        self.controller.receive(dict(type="message", allowed=False, **fields,
+            localizations={"ru": localized_fields(fields)}))
+        before = list(self.controller.bridge.commands)
+        for code, tab, status, reason in [
+                ("ru", "Обзор", "Фильтр включён", "Ключевое слово: Помощь {0}"),
+                ("en", "Overview", "Filter on", "Keyword: Помощь {0}"),
+                ("ru", "Обзор", "Фильтр включён", "Ключевое слово: Помощь {0}")]:
+            window.language.setCurrentIndex(window.language.findData(code))
+            self.assertEqual(window.tabs.tabText(0), tab)
+            self.assertEqual(window.filter_status.text(), status)
+            self.assertEqual(window.tabs.currentWidget(), window.pages["rules"])
+            self.assertIn("Filter off · " + reason, window.activities.item(0).text())
+            self.assertEqual(window.keywords.toPlainText(), "unsaved {0}")
+            self.assertEqual(window.test_text.toPlainText(), "Filter off")
+            self.assertEqual(window.api_hash.text(), "draft hash")
+        self.assertEqual(self.controller.bridge.commands, before)
+        self.assertEqual(self.controller.config_store.load()["keywords"], ["Помощь {0}"])
+        self.controller.receive(dict(type="message", allowed=True, **fields,
+            localizations={"ru": localized_fields(fields)}))
+        self.assertEqual(self.controller.notifications.show.call_args.args, ("Filter off", "Priority contacts"))
+        self.controller.test_notification()
+        self.assertIn("Проверка доставки", self.controller.notifications.show.call_args.args[1])
+        other = Controller(Path(self.temporary.name))
+        self.addCleanup(other.shutdown)
+        self.assertEqual(ui_language.current, "ru")
+        other.set_language("en")
+        self.assertEqual(ui_language.read_language(Path(self.temporary.name)), "en")
+
     def test_manual_reconnect_is_available_while_automatic_retries_wait(self):
         window = SettingsWindow(self.controller)
         self.addCleanup(window.deleteLater)
@@ -187,7 +230,7 @@ class ControllerTests(unittest.TestCase):
         sent = self.controller.bridge.commands[-1]["config"]
         self.assertEqual(sent["aiApiKey"], "")
         self.assertEqual(sent["aiExcludedChats"][0]["id"], "42")
-        self.assertIn("не сохранены", self.controller.error_text)
+        self.assertIn("could not be saved", self.controller.error_text)
 
     def test_unknown_focus_pauses_processing_and_late_messages(self):
         self.controller.update_config({"enabled": True, "windowsFocusAutomation": True})

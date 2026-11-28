@@ -1,4 +1,5 @@
 """JSON-lines IPC worker. Credentials enter only via stdin, never argv/logs."""
+from localization import localized_fields, msg
 import asyncio
 import json
 import logging
@@ -14,6 +15,9 @@ logging.disable(logging.CRITICAL)
 
 
 def emit(event_type, **fields):
+    translations = localized_fields(fields)
+    if translations:
+        fields["localizations"] = {"ru": translations}
     print(json.dumps(dict(type=event_type, **fields), ensure_ascii=False), flush=True)
 
 
@@ -84,7 +88,7 @@ class Worker:
         api_id = int(request.get("apiId", "0"))
         api_hash = request.get("apiHash", "").strip()
         if not 0 < api_id < 2**31 or len(api_hash) != 32 or any(c not in "0123456789abcdefABCDEF" for c in api_hash):
-            emit("error", message="Проверь API ID и API Hash с my.telegram.org.")
+            emit("error", message=msg("Check your API ID and API Hash from my.telegram.org."))
             return
         self.client = TelegramClient(
             BoundedStringSession(request.get("session", "")), api_id, api_hash,
@@ -95,7 +99,7 @@ class Worker:
         )
         self.client.add_event_handler(self.on_message, events.NewMessage(incoming=True))
         self.client.add_event_handler(self.on_notify_settings, events.Raw(types=UpdateNotifySettings))
-        emit("state", state="connecting", message="Подключаюсь к Telegram…")
+        emit("state", state="connecting", message=msg("Connecting to Telegram…"))
         try:
             me = await self.connect_user(self.client)
         except (OSError, asyncio.TimeoutError, errors.ServerError, errors.FloodWaitError) as error:
@@ -111,7 +115,7 @@ class Worker:
             await self.close_client()
             emit("invalidSession")
         else:
-            emit("state", state="phone", message="Выбери вход по QR-коду или по номеру телефона.")
+            emit("state", state="phone", message=msg("Choose QR code or phone number to sign in."))
 
     @staticmethod
     async def connect_user(client):
@@ -128,21 +132,21 @@ class Worker:
         self.resend_after = time.monotonic() + timeout
         delivery = type(sent.type).__name__
         hints = {
-            "SentCodeTypeApp": ("Telegram", "Telegram сообщил об отправке кода в служебный чат Telegram на уже подключённых устройствах. Открой этот чат вручную на телефоне."),
-            "SentCodeTypeSms": ("SMS", "Telegram сообщил об отправке SMS на указанный номер. Проверь сообщения на телефоне."),
-            "SentCodeTypeSmsWord": ("SMS со словом", "Telegram сообщил об отправке SMS. Введи секретное слово из сообщения целиком."),
-            "SentCodeTypeSmsPhrase": ("SMS с фразой", "Telegram сообщил об отправке SMS. Введи секретную фразу из сообщения целиком."),
-            "SentCodeTypeCall": ("Звонок", "Telegram выбрал телефонный звонок. Код продиктует автоответчик."),
-            "SentCodeTypeFlashCall": ("Входящий звонок", "Telegram выбрал короткий звонок. Код — номер входящего звонка целиком."),
-            "SentCodeTypeMissedCall": ("Пропущенный звонок", "Telegram выбрал короткий звонок. Введи последние цифры номера согласно длине кода."),
+            "SentCodeTypeApp": ("Telegram", msg("Telegram sent a code to its service chat on a device where you are already signed in. Open that chat on your phone.")),
+            "SentCodeTypeSms": ("SMS", msg("Telegram sent a text message to your phone number. Check your SMS inbox.")),
+            "SentCodeTypeSmsWord": (msg("SMS with a word"), msg("Telegram sent an SMS. Enter the entire secret word from the message.")),
+            "SentCodeTypeSmsPhrase": (msg("SMS with a phrase"), msg("Telegram sent an SMS. Enter the entire secret phrase from the message.")),
+            "SentCodeTypeCall": (msg("Phone call"), msg("Telegram will call you. An automated voice will read out the code.")),
+            "SentCodeTypeFlashCall": (msg("Flash call"), msg("Telegram will place a short call. Use the caller’s number as the code.")),
+            "SentCodeTypeMissedCall": (msg("Missed call"), msg("Telegram will place a short call. Enter the requested number of digits from the end of the caller’s number.")),
         }
         if delivery in hints:
             label, message = hints[delivery]
             state = "code"
         else:
-            label = {"SentCodeTypeEmailCode": "Электронная почта", "SentCodeTypeSetUpEmailRequired": "Настройка почты",
-                     "SentCodeTypeFirebaseSms": "SMS через официальное приложение", "SentCodeTypeFragmentSms": "Fragment"}.get(delivery, "Другой способ")
-            message = "Telegram выбрал способ «" + label + "». Этот способ в нашей программе пока не поддерживается. Используй вход по QR-коду."
+            label = {"SentCodeTypeEmailCode": msg("Email"), "SentCodeTypeSetUpEmailRequired": msg("Email setup"),
+                     "SentCodeTypeFirebaseSms": msg("SMS via the official app"), "SentCodeTypeFragmentSms": "Fragment"}.get(delivery, msg("Another method"))
+            message = msg("Telegram selected “{0}”. TGFocus does not support this sign-in method yet. Sign in with a QR code.", label)
             state = "authUnsupported"
         emit("delivery", method=label, codeType=delivery, canResend=self.code_next_type is not None,
              resendAt=time.time() + timeout)
@@ -158,20 +162,20 @@ class Worker:
                 await qr.wait()
                 await self.authorized()
             except errors.SessionPasswordNeededError:
-                emit("state", state="password", message="QR подтверждён. Введи пароль двухэтапной аутентификации.")
+                emit("state", state="password", message=msg("QR code confirmed. Enter your two-step verification password."))
             except asyncio.TimeoutError:
-                emit("state", state="qrExpired", message="Срок QR-кода истёк. Нажми «Обновить QR», если хочешь продолжить.")
+                emit("state", state="qrExpired", message=msg("This QR code has expired. Select Refresh QR to try again."))
             except asyncio.CancelledError:
                 raise
             except errors.FloodWaitError as error:
                 self.auth_retry_after = time.monotonic() + error.seconds
-                emit("state", state="qrExpired", message=f"Telegram просит подождать {error.seconds} сек. перед новой попыткой входа.")
+                emit("state", state="qrExpired", message=msg("Telegram requires a wait of {0} seconds before the next sign-in attempt.", error.seconds))
             except Exception as error:
-                emit("state", state="qrExpired", message="Вход по QR не завершён: " + type(error).__name__ + ". Можно обновить QR.")
+                emit("state", state="qrExpired", message=msg("QR sign-in did not finish ({0}). You can refresh the QR code.", type(error).__name__))
         self.qr_task = asyncio.create_task(wait_for_scan())
         # Register Telethon's UpdateLoginToken listener before displaying the token.
         await asyncio.sleep(0)
-        emit("state", state="qr", message="В Telegram на телефоне: Настройки → Устройства → Подключить устройство. Отсканируй QR и подтверди вход.")
+        emit("state", state="qr", message=msg("On your phone, open Telegram → Settings → Devices → Link Desktop Device. Scan the QR code and confirm."))
         emit("qr", url=qr.url, expiresAt=qr.expires.timestamp())
 
     async def authorized(self, me=None):
@@ -186,7 +190,7 @@ class Worker:
             [getattr(me, "username", None)] + [getattr(item, "username", None)
                 for item in (getattr(me, "usernames", None) or []) if getattr(item, "active", False)] if name}
         emit("session", session=self.client.session.save())
-        emit("state", state="connected", message="На связи", name=" ".join(filter(None, [me.first_name, me.last_name])))
+        emit("state", state="connected", message=msg("Connected"), name=" ".join(filter(None, [me.first_name, me.last_name])))
         if self.monitor_task is None or self.monitor_task.done():
             self.monitor_task = asyncio.create_task(self.monitor(self.client))
 
@@ -210,7 +214,7 @@ class Worker:
                 self.config_generation += 1
                 self.invalidate_notification_settings()
                 emit("state", state="reconnecting",
-                     message=f"Нет соединения. Следующая попытка через {delay} сек.; можно переподключиться вручную.")
+                     message=msg("Offline. Trying again in {0} seconds. You can also reconnect manually.", delay))
                 await asyncio.sleep(delay)
                 await client.disconnect()
                 me = await self.connect_user(client)
@@ -220,7 +224,7 @@ class Worker:
                     if require_authorized:
                         await self.end_monitored_connection(client, "invalidSession")
                     else:
-                        emit("state", state="phone", message="Выбери вход по QR-коду или по номеру телефона.")
+                        emit("state", state="phone", message=msg("Choose QR code or phone number to sign in."))
                     return
                 await self.authorized(me)
                 reconnect, require_authorized, delay = False, True, 2
@@ -234,7 +238,7 @@ class Worker:
                 raise
             except Exception:
                 await self.end_monitored_connection(client, "error",
-                    message="Telegram остановил соединение. Нажми «Переподключить»; данные входа сохранены.")
+                    message=msg("Telegram stopped the connection. Select Reconnect to try again using your saved credentials."))
                 return
 
     async def end_monitored_connection(self, client, event, **fields):
@@ -384,9 +388,9 @@ class Worker:
                 sender = None
             sender_name = " ".join(filter(None, [getattr(sender, "first_name", None), getattr(sender, "last_name", None)]))
             sender_name = sender_name or getattr(sender, "title", None) or "Telegram"
-            title = sender_name if kind == "private" else (getattr(chat, "title", None) or "Группа")
+            title = sender_name if kind == "private" else (getattr(chat, "title", None) or msg("Group"))
             text = event.raw_text or ""
-            display = text or ("Голосовое сообщение" if event.voice else "Видеосообщение" if event.video_note else "Вложение")
+            display = text[:600] or (msg("Voice message") if event.voice else msg("Video message") if event.video_note else msg("Attachment"))
             username = getattr(chat, "username", None)
             if username:
                 url = "tg://resolve?domain=" + username
@@ -413,23 +417,23 @@ class Worker:
                     except Exception:
                         pass  # Unresolved replies must not bypass the mention switch.
                 mentioned = personal_mention
-            msg = dict(chatId=str(event.chat_id), senderId=str(event.sender_id or ""),
+            candidate = dict(chatId=str(event.chat_id), senderId=str(event.sender_id or ""),
                        kind=kind, text=text, outgoing=bool(event.out),
                        mentioned=mentioned, replyToMe=reply_to_me,
                        service=bool(event.message.action),
                        stale=(datetime.now(timezone.utc) - event.date).total_seconds() > 120)
-            result = decide(msg, config)
-            use_ai = ai_eligible(msg, config)
+            result = decide(candidate, config)
+            use_ai = ai_eligible(candidate, config)
             if result.allowed or use_ai:
                 muted = await self.is_chat_muted(event, kind)
-                msg.update(muted=muted is True, muteUnknown=muted is None)
-                result = decide(msg, config)
+                candidate.update(muted=muted is True, muteUnknown=muted is None)
+                result = decide(candidate, config)
             mute_generation = self.notify_generation
             if not self.processing_enabled() or generation != self.config_generation:
                 return
             # Muted and excluded chats are rejected before any external request.
-            if use_ai and ai_eligible(msg, config):
-                classified = await self.ai.classify(msg, config, self.ai_key)
+            if use_ai and ai_eligible(candidate, config):
+                classified = await self.ai.classify(candidate, config, self.ai_key)
                 if (not self.processing_enabled() or generation != self.config_generation or
                         mute_generation != self.notify_generation):
                     return  # Never deliver a stale result after a pause/rule/key change.
@@ -437,13 +441,13 @@ class Worker:
                 if classified.priority is not None:
                     threshold = config.get("aiMinimumPriority", "high")
                     allowed = PRIORITIES[classified.priority] >= PRIORITIES.get(threshold, 2)
-                    result = Decision(allowed, "ИИ: " + LABELS[classified.priority] + " приоритет")
+                    result = Decision(allowed, msg("AI priority: {0}", LABELS[classified.priority]))
             # Only forwarded messages include their body; suppressed messages leave no text in the UI.
             emit("message", allowed=result.allowed, reason=result.reason, title=title,
-                 sender=sender_name, kind=kind, text=display[:600] if result.allowed else "",
+                 sender=sender_name, kind=kind, text=display if result.allowed else "",
                  url=url, chatId=str(event.chat_id), messageId=str(event.id))
         except Exception:
-            emit("error", message="Не удалось обработать одно сообщение. Следующие продолжают проверяться.", recoverable=True)
+            emit("error", message=msg("Could not process one message. TGFocus will continue checking new messages."), recoverable=True)
 
     async def dialogs(self):
         result = []
@@ -451,7 +455,7 @@ class Worker:
             if dialog.is_user and getattr(dialog.entity, "is_self", False):
                 continue
             kind = "private" if dialog.is_user else "group" if dialog.is_group else "channel"
-            result.append(dict(id=str(dialog.id), name=dialog.name or "Без имени", kind=kind))
+            result.append(dict(id=str(dialog.id), name=dialog.name or str(dialog.id), kind=kind))
         emit("dialogs", items=result)
 
     async def command(self, data):
@@ -460,7 +464,7 @@ class Worker:
         try:
             if action in {"phone", "resend", "qr"} and time.monotonic() < self.auth_retry_after:
                 remaining = max(1, int(self.auth_retry_after - time.monotonic()) + 1)
-                emit("error", message=f"Telegram просил подождать. Осталось около {remaining} сек.", recoverable=True)
+                emit("error", message=msg("Telegram asked you to wait. About {0} seconds remaining.", remaining), recoverable=True)
                 return True
             if action == "config":
                 config = dict(data["config"])
@@ -473,7 +477,7 @@ class Worker:
                 if not self.ai_test_task or self.ai_test_task.done():
                     config, generation, key = self.config, self.config_generation, self.ai_key
                     async def test_ai():
-                        result = await self.ai.classify({"text": "Нужна помощь с аварией сервера прямо сейчас."}, config, key)
+                        result = await self.ai.classify({"text": "I need help with a server outage right now."}, config, key)
                         if generation == self.config_generation:
                             self.report_ai_status(result)
                     self.ai_test_task = asyncio.create_task(test_ai())
@@ -484,16 +488,16 @@ class Worker:
                 await self.cancel_qr()
                 self.phone = utils.parse_phone(data["phone"])
                 if not self.phone:
-                    emit("error", message="Проверь номер телефона с кодом страны, например +7…", recoverable=True)
+                    emit("error", message=msg("Enter your phone number with its country code, e.g. +1…"), recoverable=True)
                     return True
                 sent = await self.client.send_code_request(self.phone)
                 self.code_sent(sent)
             elif action == "resend":
                 from telethon import functions
                 if not self.phone_hash or self.code_next_type is None:
-                    emit("error", message="Telegram не предложил повторную доставку. Можно войти по QR-коду.", recoverable=True)
+                    emit("error", message=msg("Telegram did not offer another delivery method. You can sign in with a QR code."), recoverable=True)
                 elif time.monotonic() < self.resend_after:
-                    emit("error", message="Повторная доставка пока недоступна: дождись таймера Telegram.", recoverable=True)
+                    emit("error", message=msg("Wait for Telegram’s timer before requesting another code."), recoverable=True)
                 else:
                     sent = await self.client(functions.auth.ResendCodeRequest(self.phone, self.phone_hash))
                     self.code_sent(sent)
@@ -501,13 +505,13 @@ class Worker:
                 await self.start_qr()
             elif action == "cancelAuth":
                 await self.cancel_qr()
-                emit("state", state="phone", message="Выбери вход по QR-коду или по номеру телефона.")
+                emit("state", state="phone", message=msg("Choose QR code or phone number to sign in."))
             elif action == "code":
                 try:
                     await self.client.sign_in(self.phone, data["code"].strip(), phone_code_hash=self.phone_hash)
                     await self.authorized()
                 except errors.SessionPasswordNeededError:
-                    emit("state", state="password", message="Нужен пароль двухэтапной аутентификации.")
+                    emit("state", state="password", message=msg("Enter your two-step verification password."))
             elif action == "password":
                 await self.client.sign_in(password=data["password"])
                 await self.authorized()
@@ -515,7 +519,7 @@ class Worker:
                 if self.client and await self.client.is_user_authorized():
                     await self.dialogs()
                 else:
-                    emit("error", message="Сначала подключи аккаунт Telegram.", recoverable=True)
+                    emit("error", message=msg("Connect your Telegram account first."), recoverable=True)
             elif action == "simulate":
                 result = decide(data["message"], self.config)
                 emit("simulation", allowed=result.allowed, reason=result.reason)
@@ -526,7 +530,7 @@ class Worker:
                 await self.stop_monitor()
                 try:
                     if not self.client or await asyncio.wait_for(self.client.log_out(), timeout=15) is not True:
-                        emit("error", message="Не удалось отозвать сессию в Telegram. Данные входа сохранены; проверь соединение и повтори выход или заверши сеанс в Telegram → Устройства.", recoverable=True)
+                        emit("error", message=msg("Could not revoke this Telegram session. Your sign-in details are saved. Check your connection and try again, or end the session in Telegram → Devices."), recoverable=True)
                         return True
                     await self.close_client()
                     emit("loggedOut")
@@ -536,32 +540,32 @@ class Worker:
                             self.client, reconnect=not self.client.is_connected()))
             elif action == "disconnect":
                 await self.close_client()
-                emit("state", state="disconnected", message="Отключено")
+                emit("state", state="disconnected", message=msg("Disconnected"))
             elif action == "quit":
                 return False
         except errors.FloodWaitError as error:
             self.auth_retry_after = time.monotonic() + error.seconds
-            emit("error", message=f"Telegram просит подождать {error.seconds} сек. Не запрашивай код повторно до этого времени.", recoverable=True)
+            emit("error", message=msg("Telegram requires a wait of {0} seconds. Request a new code after that time.", error.seconds), recoverable=True)
         except errors.SessionPasswordNeededError:
-            emit("state", state="password", message="Telegram запросил пароль двухэтапной аутентификации.")
+            emit("state", state="password", message=msg("Telegram requires your two-step verification password."))
         except errors.PhoneCodeInvalidError:
-            emit("error", message="Неверный код. Проверь сообщение выбранного способа доставки и повтори.", recoverable=True)
+            emit("error", message=msg("Incorrect code. Check the message from your selected delivery method and try again."), recoverable=True)
         except errors.PhoneCodeExpiredError:
-            emit("state", state="phone", message="Код истёк. Запроси новый.")
+            emit("state", state="phone", message=msg("The code expired. Request a new one."))
         except errors.PasswordHashInvalidError:
-            emit("error", message="Неверный пароль двухэтапной аутентификации.", recoverable=True)
+            emit("error", message=msg("Incorrect two-step verification password."), recoverable=True)
         except errors.PhoneNumberInvalidError:
-            emit("error", message="Неверный номер телефона. Используй международный формат: +7…", recoverable=True)
+            emit("error", message=msg("Invalid phone number. Include the country code, e.g. +1…"), recoverable=True)
         except (errors.UnauthorizedError, errors.AuthKeyError, errors.AuthKeyNotFound):
             await self.close_client()
             emit("invalidSession")
         except errors.ApiIdInvalidError:
-            emit("error", message="Telegram не принял API ID / API Hash. Проверь данные.")
+            emit("error", message=msg("Telegram did not accept the API ID or API Hash. Check both values."))
         except (OSError, asyncio.TimeoutError, ConnectionError):
-            emit("error", message="Не удалось связаться с Telegram. Проверь интернет / VPN и нажми «Подключить» ещё раз.")
+            emit("error", message=msg("Could not reach Telegram. Check your internet connection or VPN and select Connect again."))
         except Exception as error:
             # Only the exception class is surfaced; exceptions can contain credentials.
-            emit("error", message="Операция не выполнена: " + type(error).__name__ + ". Попробуй подключиться заново.")
+            emit("error", message=msg("Operation failed ({0}). Try reconnecting.", type(error).__name__))
         return True
 
     async def run(self):
@@ -604,7 +608,7 @@ class Worker:
                     try:
                         commands.put_nowait(data)
                     except asyncio.QueueFull:
-                        emit("error", message="Слишком много команд. Дождись завершения текущей операции.", recoverable=True)
+                        emit("error", message=msg("Too many commands. Wait for the current operation to finish."), recoverable=True)
         finally:
             self.closing = True
             command_task.cancel()

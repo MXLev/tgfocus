@@ -1,4 +1,5 @@
 """Native Windows notifications."""
+from ui_language import msg
 import ctypes
 from pathlib import Path
 import subprocess
@@ -24,11 +25,11 @@ def _safe_error(operation, error):
     # Never expose an OS error string, traceback, toast body, path or credentials.
     code = _windows_code(error)
     if code is not None:
-        return f"{operation} (код Windows 0x{code:08X})."
+        return msg("{0} (Windows error 0x{1}).", operation, f"{code:08X}")
     kind = type(error).__name__
     if kind not in {"OSError", "RuntimeError", "ValueError", "TypeError", "AttributeError", "ModuleNotFoundError"}:
         kind = "Exception"
-    return f"{operation} ({kind})."
+    return msg("{0} ({1}).", operation, kind)
 
 
 def _is_unpackaged():
@@ -52,11 +53,11 @@ def _first_toast_profile_missing(error):
 
 def _disabled_message(setting):
     return {
-        1: "Уведомления TGFocus выключены для приложения в настройках Windows.",
-        2: "Уведомления выключены для пользователя Windows.",
-        3: "Уведомления TGFocus запрещены политикой устройства Windows.",
-        4: "Windows сообщает, что отправитель не поддерживает уведомления (статус 4). Восстанови регистрацию TGFocus.",
-    }.get(setting, "Windows вернула неизвестный статус разрешений уведомлений TGFocus.")
+        1: msg("Notifications for TGFocus are turned off in Windows settings."),
+        2: msg("Notifications are turned off for this Windows user."),
+        3: msg("Device policy blocks TGFocus notifications."),
+        4: msg("Windows reports that this sender does not support notifications (status 4). Repair TGFocus registration."),
+    }.get(setting, msg("Windows returned an unknown notification permission status for TGFocus."))
 
 
 def _ensure_winrt():
@@ -135,20 +136,20 @@ class NotificationService:
         self.generation = 0
         self.on_failure = None
         if sys.platform != "win32":
-            self.error = "Уведомления Windows недоступны на этой платформе."
+            self.error = msg("Windows notifications are unavailable on this platform.")
             return
         self.repair()
 
     def repair(self):
         self.close()
         if sys.platform != "win32":
-            self.error = "Уведомления Windows недоступны на этой платформе."
+            self.error = msg("Windows notifications are unavailable on this platform.")
             return False
         try:
             if self._register_identity:
                 _register_app_id()
         except Exception:
-            self.error = "Не удалось зарегистрировать TGFocus в меню «Пуск». Проверь доступ к папке программы и нажми «Восстановить регистрацию»."
+            self.error = msg("Could not register TGFocus in the Start menu. Check access to the app folder and select Repair TGFocus registration.")
             return False
         try:
             toaster_type, self._toast_type, self._audio_type, self._settings_type = _notification_types()
@@ -158,22 +159,22 @@ class NotificationService:
                 self.error = ""
             return True
         except Exception as error:
-            self.error = _safe_error("Не удалось подготовить уведомления Windows", error)
+            self.error = _safe_error(msg("Could not initialize Windows notifications"), error)
             return False
 
     @property
     def status_text(self):
         if not self.available:
-            return self.error or "Уведомления Windows не готовы."
+            return self.error or msg("Windows notifications are not ready.")
         try:
             setting = self._toaster.toastNotifier.setting
             if setting == self._settings_type.ENABLED:
-                return "Windows разрешает уведомления TGFocus. Для баннеров во время «Не беспокоить» добавь TGFocus в приоритетные приложения."
+                return msg("Windows allows TGFocus notifications. Add TGFocus to your priority apps to see banners during Do not disturb.")
             return _disabled_message(setting)
         except Exception as error:
             if _first_toast_profile_missing(error):
-                return "Windows ещё не создала настройки TGFocus. При выключенном «Не беспокоить» нажми «Тестовое уведомление Windows»."
-            return _safe_error("Не удалось прочитать разрешения уведомлений Windows", error)
+                return msg("Windows has not created notification settings for TGFocus yet. Turn off Do not disturb and select Test Windows notification.")
+            return _safe_error(msg("Could not read Windows notification permissions"), error)
 
     def show(self, title, body, *, subtitle="", silent=False, url="", on_activate=None):
         if not self.available:
@@ -182,7 +183,7 @@ class NotificationService:
             setting = self._toaster.toastNotifier.setting
         except Exception as error:
             if not _first_toast_profile_missing(error):
-                self.error = _safe_error("Не удалось прочитать разрешения уведомлений Windows", error)
+                self.error = _safe_error(msg("Could not read Windows notification permissions"), error)
                 return False
         else:
             if setting != self._settings_type.ENABLED:
@@ -190,7 +191,7 @@ class NotificationService:
                 return False
         try:
             if url and urlsplit(url).scheme != "tg":
-                self.error = "Неподдерживаемая ссылка уведомления."
+                self.error = msg("Unsupported notification link.")
                 return False
             fields = [str(title)[:256]]
             if subtitle:
@@ -211,7 +212,7 @@ class NotificationService:
             with self._state_lock:
                 return not bool(self.error)  # Preserve a Failed event raised inside Show.
         except Exception as error:
-            self.error = _safe_error("Не удалось сформировать или отправить уведомление TGFocus", error)
+            self.error = _safe_error(msg("Could not create or send the TGFocus notification"), error)
             return False
 
     def _toast_failed(self, generation, args):
@@ -223,9 +224,9 @@ class NotificationService:
             error = OSError()
             if isinstance(code, int) and not isinstance(code, bool):
                 error.winerror = code
-            message = _safe_error("Windows отклонила уведомление после отправки", error)
+            message = _safe_error(msg("Windows rejected the notification after it was sent"), error)
         except Exception as error:
-            message = _safe_error("Не удалось прочитать причину отказа уведомления", error)
+            message = _safe_error(msg("Could not read the reason Windows rejected the notification"), error)
         # Reading native event arguments may release the GIL. Repair can finish
         # during that getter, so revalidate before publishing shared error state.
         with self._state_lock:
@@ -244,7 +245,7 @@ class NotificationService:
             try:
                 self._toaster.clear_toasts()
             except Exception:
-                self.error = "Не удалось очистить уведомления TGFocus."
+                self.error = msg("Could not clear TGFocus notifications.")
         self._retained.clear()
 
     def close(self):

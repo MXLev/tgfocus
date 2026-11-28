@@ -1,4 +1,5 @@
 """Nonblocking, bounded stdin/stdout IPC; the GUI never waits on pipe writes."""
+from ui_language import msg
 import os
 import subprocess
 import sys
@@ -12,7 +13,7 @@ from protocol import CommandQueue, LineDecoder
 
 class WorkerBridge(QObject):
     event = Signal(dict)
-    error = Signal(str)
+    error = Signal(object)
     stopped = Signal()
 
     def __init__(self, parent=None):
@@ -35,7 +36,7 @@ class WorkerBridge(QObject):
                 stderr=subprocess.DEVNULL, bufsize=0, env=environment,
                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
         except OSError:
-            self.error.emit("Не удалось запустить модуль Telegram. Сохрани все файлы рядом с TGFocus.exe.")
+            self.error.emit(msg("Could not start the Telegram worker. Keep all bundled files beside TGFocus.exe."))
             return
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.writer = threading.Thread(target=self._write, daemon=True)
@@ -44,11 +45,11 @@ class WorkerBridge(QObject):
 
     def send(self, command):
         if self.closing or self.process is None or self.process.poll() is not None:
-            self.error.emit("Модуль Telegram остановлен. Перезапусти TGFocus.")
+            self.error.emit(msg("The Telegram worker stopped. Restart TGFocus."))
             return False
         if not self.queue.put(command):
             # A lost privacy/pause update must never leave an old filter running.
-            self.error.emit("Модуль перегружен. Работа остановлена; перезапусти TGFocus.")
+            self.error.emit(msg("The Telegram worker is overloaded. Filtering stopped. Restart TGFocus."))
             self.stop()
             return False
         return True
@@ -79,7 +80,7 @@ class WorkerBridge(QObject):
                 self.process.stdin.flush()
         except (OSError, ValueError):
             if not self.closing:
-                self.error.emit("Связь с модулем Telegram прервана. Перезапусти TGFocus.")
+                self.error.emit(msg("The connection to the Telegram worker was interrupted. Restart TGFocus."))
 
     def stop(self):
         if self.closing:

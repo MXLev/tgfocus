@@ -3,6 +3,7 @@
 Read-only at construction/refresh. Never recreate a missing entry, rewrite an
 existing entry on launch, or change Windows' StartupApproved settings.
 """
+from ui_language import msg
 import sys
 from pathlib import Path
 
@@ -30,24 +31,23 @@ class StartupService:
     def refresh(self):
         self.registered = self.current = False
         if not self.available:
-            self.status_text = "Автозагрузка доступна только на Windows."
+            self.status_text = msg("Automatic startup is only available on Windows.")
             return
         try:
             path = self._path()
             if not path.exists():
-                self.status_text = "TGFocus не добавлен в автозагрузку."
+                self.status_text = msg("TGFocus is not set to start with Windows.")
                 return
             existing = read_shortcut(path)
             if existing.get("app_id") != APP_ID:
-                self.status_text = "Ярлык TGFocus в автозагрузке занят другой программой; он не изменён."
+                self.status_text = msg("Another app owns the TGFocus startup shortcut. The shortcut was left in place.")
                 return
             self.registered = True
             self.current = existing == self._expected()
-            self.status_text = ("TGFocus добавлен в автозагрузку. Проверь системный переключатель Windows: "
-                                "он может быть выключен независимо от наличия ярлыка." if self.current else
-                                "Автозагрузка ссылается на другую копию TGFocus. Обнови путь, если перенёс папку.")
+            self.status_text = (msg("TGFocus is set to start with Windows. Check the Windows startup switch to make sure it is enabled.") if self.current else
+                                msg("Startup points to another copy of TGFocus. Update the path if you moved the app folder."))
         except Exception:
-            self.status_text = "Не удалось прочитать состояние автозагрузки TGFocus."
+            self.status_text = msg("Could not read the TGFocus startup setting.")
 
     def set_enabled(self, enabled):
         if not self.available:
@@ -71,5 +71,5 @@ class StartupService:
             return self.registered is bool(enabled) and (not enabled or self.current)
         except Exception:
             self.refresh()
-            self.status_text = "Не удалось изменить автозагрузку TGFocus. Чужие ярлыки не изменяются."
+            self.status_text = msg("Could not change TGFocus startup. Other apps’ shortcuts were preserved.")
             return False

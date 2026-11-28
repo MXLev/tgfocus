@@ -164,13 +164,13 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         await self.worker.on_message(self.event(raw_text="срочно приватное"))
         self.assertFalse(self.messages()[-1]["allowed"])
         self.assertEqual(self.messages()[-1]["text"], "")
-        self.assertIn("выключены в Telegram", self.messages()[-1]["reason"])
+        self.assertIn("muted in Telegram", self.messages()[-1]["reason"])
 
     async def test_unknown_mute_settings_suppress_notification(self):
         self.worker.is_chat_muted.return_value = None
         await self.worker.on_message(self.event())
         self.assertFalse(self.messages()[-1]["allowed"])
-        self.assertIn("Не удалось проверить", self.messages()[-1]["reason"])
+        self.assertIn("Could not check", self.messages()[-1]["reason"])
 
     async def test_rules_rejection_does_not_fetch_notification_settings(self):
         await self.worker.on_message(self.event(raw_text="обычный текст"))
@@ -180,7 +180,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         await self.worker.on_message(self.event(is_private=False, is_group=True, raw_text="Привет",
             message=SimpleNamespace(action=None, mentioned=True)))
         self.assertTrue(self.messages()[0]["allowed"])
-        self.assertEqual(self.messages()[0]["reason"], "Упоминание тебя")
+        self.assertEqual(self.messages()[0]["reason"], "You were mentioned")
 
     def reply_event(self, *, original_out=True, entities=(), fetch_error=None):
         self.worker.current_user_id = 42
@@ -198,14 +198,14 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.worker.config.update(allowMentions=False, allowReplies=True)
         await self.worker.on_message(self.reply_event())
         self.assertTrue(self.messages()[-1]["allowed"])
-        self.assertEqual(self.messages()[-1]["reason"], "Ответ на твоё сообщение")
+        self.assertEqual(self.messages()[-1]["reason"], "Reply to your message")
 
     async def test_explicit_username_mention_in_reply_can_pass_independently(self):
         from telethon.tl.types import MessageEntityMention
         self.worker.config.update(allowMentions=True, allowReplies=False)
         await self.worker.on_message(self.reply_event(entities=[(MessageEntityMention(0, 7), "@MyName")]))
         self.assertTrue(self.messages()[-1]["allowed"])
-        self.assertEqual(self.messages()[-1]["reason"], "Упоминание тебя")
+        self.assertEqual(self.messages()[-1]["reason"], "You were mentioned")
 
     async def test_mention_of_another_user_does_not_override_disabled_replies(self):
         from telethon.tl.types import MessageEntityMention
@@ -237,7 +237,8 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
     async def test_vip_voice(self):
         await self.worker.on_message(self.event(sender_id=42, raw_text="", voice=True))
         self.assertTrue(self.messages()[0]["allowed"])
-        self.assertEqual(self.messages()[0]["text"], "Голосовое сообщение")
+        self.assertEqual(self.messages()[0]["text"], "Voice message")
+        self.assertEqual(self.messages()[0]["localizations"]["ru"]["text"], "Голосовое сообщение")
 
     async def test_private_channel_link(self):
         await self.worker.on_message(self.event(chat_id=-100456, is_private=False, is_group=False,
@@ -319,14 +320,14 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(delivery["codeType"], "SentCodeTypeApp")
         self.assertTrue(delivery["canResend"])
         self.assertEqual(state["state"], "code")
-        self.assertIn("служебный чат", state["message"])
+        self.assertIn("service chat", state["message"])
         self.assertNotIn("FAKE_HASH", self.output.getvalue())
 
     async def test_sms_does_not_claim_telegram_delivery(self):
         from telethon.tl import types
         self.worker.code_sent(types.auth.SentCode(types.auth.SentCodeTypeSms(5), "FAKE_HASH"))
         self.assertIn("SMS", self.messages()[-1]["message"])
-        self.assertNotIn("служебный чат", self.messages()[-1]["message"])
+        self.assertNotIn("service chat", self.messages()[-1]["message"])
         self.assertFalse(self.messages()[0]["canResend"])
 
     async def test_unsupported_email_suggests_qr(self):
@@ -360,7 +361,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         await self.worker.command(dict(command="phone", phone="+79990000000"))
         await self.worker.command(dict(command="phone", phone="+79990000000"))
         self.worker.client.send_code_request.assert_awaited_once()
-        self.assertIn("Осталось", self.messages()[-1]["message"])
+        self.assertIn("seconds remaining", self.messages()[-1]["message"])
 
     async def setup_qr(self, outcome="success"):
         from telethon.errors import SessionPasswordNeededError

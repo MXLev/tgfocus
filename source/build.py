@@ -57,7 +57,7 @@ def build(args):
     swift = args.swift_binary.resolve() if args.swift_binary else BUILD / "TelegramFocus"
     env = dict(os.environ, PYINSTALLER_CONFIG_DIR=str(BUILD / "pyinstaller-cache"))
     sources = [SOURCE / f"App/{name}.swift" for name in
-               ("Models", "Views", "OptionalFeaturesViews", "SettingsWindowController", "FilterPresentation", "ShortcutFocusMonitor", "TelegramFocus")]
+               ("Localization", "Models", "Views", "OptionalFeaturesViews", "SettingsWindowController", "FilterPresentation", "ShortcutFocusMonitor", "TelegramFocus")]
     if not args.swift_binary:
         run("swiftc", "-swift-version", "5", "-target", "arm64-apple-macosx14.0", "-O",
             "-module-cache-path", BUILD / "swift-cache", "-framework", "AppKit", "-framework", "SwiftUI",
@@ -65,14 +65,16 @@ def build(args):
             *sources, "-o", swift)
     run("swiftc", "-swift-version", "5", "-module-cache-path", BUILD / "swift-cache",
         "-framework", "AppKit", "-framework", "SwiftUI", "-framework", "UserNotifications", "-framework", "Security", "-framework", "CoreImage",
-        SOURCE / "App/Models.swift", SOURCE / "App/SettingsWindowController.swift", SOURCE / "App/FilterPresentation.swift",
+        SOURCE / "App/Localization.swift", SOURCE / "App/Models.swift", SOURCE / "App/SettingsWindowController.swift", SOURCE / "App/FilterPresentation.swift",
         SOURCE / "App/ShortcutFocusMonitor.swift", SOURCE / "tests/NativeTests.swift", "-o", BUILD / "native-tests")
+    catalog = SOURCE / "Helper/ru.json"
+    shutil.copy2(catalog, BUILD / "ru.json")
     run(BUILD / "native-tests")
     helper = args.helper_dir.resolve() if args.helper_dir else BUILD / "dist/focus-worker"
     if not args.helper_dir:
         run(python, "-m", "PyInstaller", "--noconfirm", "--onedir", "--name", "focus-worker",
             "--distpath", BUILD / "dist", "--workpath", BUILD / "pyinstaller-work", "--specpath", BUILD,
-            "--paths", SOURCE / "Helper", SOURCE / "Helper/worker.py", env=env)
+            "--paths", SOURCE / "Helper", "--add-data", str(catalog) + os.pathsep + ".", SOURCE / "Helper/worker.py", env=env)
     run(python, SOURCE / "tests/smoke_worker.py", helper / "focus-worker")
     # Build in a separate location and swap only after all checks pass.
     staged = BUILD / "Telegram Focus.app"
@@ -81,11 +83,13 @@ def build(args):
     (contents / "MacOS").mkdir(parents=True)
     resources = contents / "Resources"
     resources.mkdir()
+    shutil.copy2(catalog, resources / "ru.json")
     shutil.copy2(swift, contents / "MacOS/TelegramFocus")
     shutil.copytree(helper, resources / "helper", symlinks=True)
     plist = dict(CFBundleExecutable="TelegramFocus", CFBundleIdentifier="local.mxlev.TelegramFocus",
                  CFBundleName="Telegram Focus", CFBundleDisplayName="Telegram Focus", CFBundlePackageType="APPL",
                  CFBundleShortVersionString="1.5.0", CFBundleVersion="10", CFBundleIconFile="AppIcon", LSUIElement=True,
+                 CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en", "ru"],
                  LSMinimumSystemVersion="14.0", NSHighResolutionCapable=True,
                  NSSupportsAutomaticTermination=False, NSPrincipalClass="NSApplication")
     with (contents / "Info.plist").open("wb") as stream: plistlib.dump(plist, stream)
@@ -103,7 +107,8 @@ def build(args):
         icon_chunks.append(code + struct.pack(">I", len(png) + 8) + png)
     payload = b"".join(icon_chunks)
     (resources / "AppIcon.icns").write_bytes(b"icns" + struct.pack(">I", len(payload) + 8) + payload)
-    shutil.copy2(PRODUCT / "README.md", resources / "README.md")
+    for readme in ("README.md", "README.ru.md"):
+        shutil.copy2(PRODUCT / readme, resources / readme)
     run(python, SOURCE / "collect_licenses.py", resources / "Licenses")
     run("codesign", "--force", "--deep", "--sign", "-", "--identifier", "local.mxlev.TelegramFocus", staged)
     run("codesign", "--verify", "--deep", "--strict", staged)

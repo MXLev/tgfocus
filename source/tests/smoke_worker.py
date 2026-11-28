@@ -48,7 +48,8 @@ try:
     assert receive()["type"] == "configSaved"
     send(dict(command="testAI"))
     status = receive()
-    assert status["type"] == "aiStatus" and "локальные правила" in status["message"]
+    assert status["type"] == "aiStatus" and "local rules" in status["message"]
+    assert "локальные правила" in status["localizations"]["ru"]["message"]
     send(dict(command="quit"))
     process.wait(timeout=10)
     assert process.returncode == 0, process.stderr.read()

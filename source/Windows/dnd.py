@@ -4,6 +4,7 @@ ABI references: winsiderss/phnt ntexapi.h / ntrtl.h. The shell state name
 and 0/1/2 profile values are also used by Workrave's WindowsFocusAssist.
 Unknown layouts/statuses deliberately return None; this is not a public API.
 """
+from ui_language import msg
 import ctypes
 import sys
 import threading
@@ -15,7 +16,7 @@ _I32 = ctypes.c_int32
 _U64 = ctypes.c_uint64
 _CALLBACK = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)(
     _I32, _U64, _U32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, _U32)
-_UNKNOWN = (None, "Не удалось определить «Не беспокоить» через WNF. Доставка приостановлена; доступен ручной режим.")
+_UNKNOWN = (None, msg("Could not read Do not disturb through WNF. Delivery is paused. You can switch to manual control."))
 # A failed unsubscribe must never free a callback that native code still owns.
 # The same observer refuses a new subscription until its old one is released.
 _failed_unsubscriptions = set()
@@ -102,9 +103,9 @@ class WnfDndMonitor:
             if status != 0 or length.value != 4 or profile.value not in (0, 1, 2):
                 return _UNKNOWN
             if profile.value == 0:
-                return False, "«Не беспокоить» выключен — доставка TGFocus на паузе (WNF)"
-            return True, ("«Не беспокоить» включён (WNF)" if profile.value == 1 else
-                          "«Не беспокоить»: только будильники (WNF); Windows может скрывать баннеры TGFocus")
+                return False, msg("Do not disturb is off. TGFocus delivery is paused (WNF).")
+            return True, (msg("Do not disturb is on (WNF)") if profile.value == 1 else
+                          msg("Do not disturb allows alarms only (WNF). Windows may hide TGFocus banners."))
         except Exception:
             return _UNKNOWN
 

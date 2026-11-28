@@ -1,90 +1,52 @@
 # TGFocus
 
-**Telegram остаётся рядом. Шум — за пределами внимания.**
+**English** · [Русский](README.ru.md)
 
-TGFocus показывает уведомления о важных сообщениях Telegram: от выбранных людей, по срочным словам, упоминаниям и ответам. Работает в фоне рядом с часами, пока обычный Telegram можно оставить без звука.
+TGFocus runs in the Windows system tray or the macOS menu bar and shows notifications for the Telegram messages you choose. Allow priority contacts, keywords, mentions or replies while keeping the regular Telegram app quiet. Rules run locally by default.
 
-Бесплатное приложение с открытым кодом для Windows и macOS. Локальные правила работают без нейросетей; по желанию можно подключить ИИ для оценки важности.
+**Interface language.** Builds from the current source open in English. Select **Language → Русский** at the top of the Windows settings window or in the sidebar on Mac. You can switch back to English in the same place. The choice takes effect immediately and is saved for the next launch. Your keywords, chat names and message text keep their original language.
 
-## Скачать
+## Downloads
 
-| Система | Готовое приложение | Установка |
+| Platform | Download | Installation |
 | --- | --- | --- |
-| **Windows 11 x64** | **[Скачать v0.1.1 · ZIP](https://github.com/MXLev/tgfocus/releases/download/windows-v0.1.1/TGFocus-Windows-v0.1.1-x64.zip)** · [страница релиза и SHA-256](https://github.com/MXLev/tgfocus/releases/tag/windows-v0.1.1) | Полностью распаковать папку и запустить `TGFocus.exe` |
-| **macOS 14+ · Apple Silicon (M1 и новее)** | **[Скачать v1.5.0 · DMG](https://github.com/MXLev/tgfocus/releases/download/v1.5.0/TGFocus-unsigned-arm64.dmg)** · [страница релиза и SHA-256](https://github.com/MXLev/tgfocus/releases/tag/v1.5.0) | Перетащить **Telegram Focus** в **Программы**, извлечь DMG и запустить приложение |
+| Windows 11 x64 | [Windows v0.1.1 ZIP](https://github.com/MXLev/tgfocus/releases/download/windows-v0.1.1/TGFocus-Windows-v0.1.1-x64.zip) · [Release and SHA-256](https://github.com/MXLev/tgfocus/releases/tag/windows-v0.1.1) | Extract the entire folder and run TGFocus.exe. Keep it together with the _internal and helper folders. |
+| macOS 14+ on Apple Silicon | [macOS v1.5.0 DMG](https://github.com/MXLev/tgfocus/releases/download/v1.5.0/TGFocus-unsigned-arm64.dmg) · [Release and SHA-256](https://github.com/MXLev/tgfocus/releases/tag/v1.5.0) | Drag Telegram Focus to Applications, eject the DMG and open the installed app. |
 
-**Это предварительные выпуски.** Они содержат исправления восстановления связи, сохранения настроек и расхода ресурсов. Автоматические проверки описаны на страницах релизов; ручная проверка этих новых сборок ещё не завершена. Предыдущие выпуски [Windows v0.1.0](https://github.com/MXLev/tgfocus/releases/tag/windows-v0.1.0) и [macOS v1.4.0](https://github.com/MXLev/tgfocus/releases/tag/v1.4.0) остаются доступными без замены файлов.
+These prereleases have a Russian interface. The language picker is available in builds made after these tags. The linked packages passed automated checks. Manual desktop testing of those packages is still pending. The previous [Windows v0.1.0](https://github.com/MXLev/tgfocus/releases/tag/windows-v0.1.0) and [macOS v1.4.0](https://github.com/MXLev/tgfocus/releases/tag/v1.4.0) downloads are also available.
 
-Python, Xcode и вход в GitHub для скачивания готового приложения не нужны. На Windows сохраняй вместе `TGFocus.exe`, `_internal` и `helper`.
+The packages include Python. Windows builds currently have no trusted publisher signature. macOS builds are ad-hoc signed and have no Apple notarization. See the release pages for checksums and the [code signing policy](CODE_SIGNING_POLICY.md) for details.
 
-Windows-выпуск пока **без доверенной подписи издателя**; возможны предупреждения SmartScreen. Сборка macOS использует ad-hoc подпись без нотариального заверения Apple. Подробности первого запуска: [Windows](WINDOWS.ru.md) · [macOS](INSTALL.ru.md). Если браузер или антивирус блокирует файл как опасный, сохрани точный текст обнаружения для диагностики; успешная сборка не отменяет такую проверку.
+## First launch
 
-## Что умеет
+1. Open settings from the tray or menu bar. Get your own **API ID** and **API Hash** from [Telegram](https://my.telegram.org/apps) and enter them under **Connection**. To sign in with QR, open Telegram on your phone → Settings → Devices → Link Desktop Device. Phone sign-in and two-step verification are also supported.
+2. Under **Rules**, add priority contacts, keywords and any group or channel exceptions. Mentions and replies have independent switches. You can try a sample in the local rule tester without signing in. Chats and forum topics muted in Telegram always stay quiet.
+3. Allow notifications from TGFocus and send a test. Enable the main filter in **Overview** when you are ready. Closing settings leaves it running. The recent decisions log shows why a message passed or was suppressed without retaining its text.
 
-- Пропускает сообщения от важных людей и сообщения с заданными словами и фразами.
-- Фильтрует группы и каналы, с отдельными исключениями для нужных чатов.
-- Отдельно разрешает упоминания и ответы на свои сообщения.
-- Соблюдает mute-настройки Telegram, включая темы форумов: заглушённые чаты остаются тихими даже при совпадении с правилами.
-- Подключается через QR-код или код входа с поддержкой двухэтапного пароля.
-- Позволяет проверить локальные правила на примерах без входа в Telegram.
-- Показывает короткий журнал решений без текста переписки. Закрытие окна настроек оставляет приложение работающим.
+**Windows.** In Settings → System → Notifications, allow notifications and banners for TGFocus. For delivery during Do not disturb, add TGFocus under Set priority notifications → Add apps and leave regular Telegram muted. If TGFocus is missing, select **Repair TGFocus registration** in Overview, send a test with Do not disturb off, and reopen Windows settings. Automatic mode can follow Do not disturb through WNF, an undocumented Windows interface. **Start with Windows** is optional. [Detailed Windows guide in Russian](WINDOWS.ru.md)
 
-В обеих версиях доступен **ИИ-фильтр через OpenRouter или DeepSeek**: свой ключ, модель, порог важности и исключения чатов из внешней обработки. При сбое используются локальные правила и показывается беззвучное сообщение о проблеме.
+**macOS.** Under System Settings → Focus → your Focus → Apps, allow notifications from Telegram Focus and mute regular Telegram. Turn the main filter on when entering Focus and off before leaving it to avoid duplicate banners. For automatic control, the app’s **Setup guide** walks through creating a shortcut that returns ON or OFF. Choose a check interval of 15, 30 or 60 seconds. Delivery pauses when the shortcut cannot read Focus. [Installation guide](INSTALL.md) · [Shortcut guide in Russian](AUTOMATION.ru.md)
 
-В **Windows** также доступны:
+## Optional AI and privacy
 
-- **Авто-режим по «Не беспокоить»**: TGFocus разрешает доставку, когда системный режим включён. Используется недокументированный WNF; после обновлений Windows совместимость может измениться. Ручное управление доступно всегда.
-- **Автозагрузка с согласия пользователя** и запуск в трее без открытия настроек.
+Local filtering works without a provider account. If you opt in to AI, choose OpenRouter or DeepSeek, supply your own key, choose a model and set your priority threshold and request limit. Add sensitive chats to **Never send to AI** before enabling it.
 
-В **macOS v1.5.0** доступны ИИ и [автоматизация через Apple «Команды»](AUTOMATION.ru.md). Команду нужно один раз настроить; состояние Focus проверяется раз в 15, 30 или 60 секунд. По умолчанию управление ручное. Предыдущий DMG v1.4.0 этих функций не содержит.
+For an eligible message the provider receives up to 4,000 characters of text and the importance criteria you supplied. The text may itself identify someone. TGFocus does not add chat names, IDs, history or attachments. Excluded and muted chats do not go to AI. On a provider failure, TGFocus falls back to local rules and shows a silent warning. Prices and limits depend on the provider. [Privacy policy](PRIVACY.md) · [AI guide in Russian](AI.ru.md)
 
-## Первый запуск на Windows
+TGFocus has no service for storing your messages and collects no telemetry. It does not send messages, mark chats as read or download attachments. Login credentials and session data are protected by the current user’s Windows DPAPI or macOS Keychain. Login codes and two-step verification passwords are not saved.
 
-1. Распакуй всю папку в постоянное место, например `%LOCALAPPDATA%\Programs\TGFocus`, и запусти `TGFocus.exe`. Значок появится в трее, иногда под стрелкой **`^`**.
-2. Получи собственные **API ID** и **API Hash** на [my.telegram.org/apps](https://my.telegram.org/apps), введи их во вкладке **«Подключение»**. Для QR-входа открой Telegram на телефоне → **Настройки → Устройства → Подключить устройство**.
-3. Выбери важных людей, ключевые слова и исключения для групп. Фильтр на новой установке выключен: включи его в **«Обзоре»**.
-4. В **Обзор → Уведомления Windows** отправь тестовое уведомление при выключенном «Не беспокоить». Разреши уведомления и баннеры TGFocus в **Параметры → Система → Уведомления**.
-5. Для использования вместе с «Не беспокоить» добавь **TGFocus** в **Задать приоритетные уведомления → Добавить приложения**, оставив обычный Telegram заглушённым. Повтори тест при включённом режиме. Если TGFocus не появился в списке, используй **«Восстановить регистрацию TGFocus»** в приложении и заново открой параметры Windows.
-6. По желанию включи автоматизацию и автозагрузку в **«Обзоре»**, а ИИ — в отдельной вкладке, предварительно добавив конфиденциальные чаты в исключения.
+The computer must be awake, TGFocus running and Telegram reachable to filter new messages. Calls, secret chats and voice transcription are unsupported.
 
-Полная инструкция, обновление и диагностика: **[TGFocus для Windows](WINDOWS.ru.md)**. Вкладка **«Как настроить»** также есть в самом приложении.
+## Updates and removal
 
-## Первый запуск на Mac
+Quit TGFocus before replacing it. On Windows, extract the new version into a separate folder. If startup is enabled, open Overview and update the path to the new copy. Settings and user data are stored in `%LOCALAPPDATA%\TGFocus`. The Windows guide lists its Start menu shortcut, notification registration and optional startup entry. [Windows removal guide in Russian](WINDOWS-UNINSTALL.ru.md)
 
-1. Открой установленное приложение → самолётик в строке меню → **«Открыть настройки…»**.
-2. Подключи Telegram со своими API ID и API Hash, выбери людей, слова и исключения.
-3. Разреши уведомления TGFocus. В **Системные настройки → Фокусирование → нужный режим → Приложения** разреши **Telegram Focus**, оставив обычный Telegram заглушённым.
-4. Включай фильтр TGFocus вместе с фокусированием и выключай его перед выходом из режима, чтобы избежать дублей, либо настрой [авто-режим через «Команды»](AUTOMATION.ru.md).
+On Mac, replace the app in Applications. Rules and the language preference are kept in `~/Library/Application Support/TelegramFocus`. Secrets are in Keychain.
 
-Инструкции: [установка](INSTALL.ru.md) · [пошаговая настройка](SETUP.ru.md).
+If the app reports unreadable rules, quit and back up `rules.json` in the data folder. Restore valid JSON or move the damaged file aside, then restart. With no rules file, the filter starts off with default rules. Credentials are stored separately. Download updates from [GitHub Releases](https://github.com/MXLev/tgfocus/releases).
 
-## Приватность и ограничения
+## Build and contribute
 
-По умолчанию правила обрабатываются на твоём компьютере. Проект не использует собственный сервер для переписки и не собирает телеметрию. TGFocus не отправляет сообщения в Telegram, не отмечает их прочитанными и не скачивает вложения.
+On Windows x64 run `py -3.13 source/Windows/build.py`. On an Apple Silicon Mac with Python 3.13 and Xcode Command Line Tools run `python3.13 source/build.py`. Building a DMG also requires GNU coreutils. See [Contributing](CONTRIBUTING.md) for tests, build instructions and release checks.
 
-**ИИ выключен по умолчанию.** При его включении первые 4000 символов подходящего сообщения и заданный контекст передаются OpenRouter / провайдеру модели либо напрямую DeepSeek. Текст может содержать личные данные. Заглушённые в Telegram и исключённые из ИИ чаты не отправляются; исключения используют локальные правила. Ключ API принадлежит пользователю, стоимость и лимиты определяет провайдер. Подробнее: [ИИ-фильтр](AI.ru.md) · [Privacy policy](PRIVACY.md).
-
-Ключи и сессия хранятся в Связке ключей macOS либо защищаются Windows DPAPI для текущего пользователя. Код входа и пароль 2FA не сохраняются. Не присылай ключи, сессию и переписку автору или в issue.
-
-Приложение работает, пока запущено, компьютер не спит и есть соединение с Telegram. Голосовые не расшифровываются; звонки и секретные чаты не поддерживаются. Нейросеть может ошибаться. Если обычный Telegram тоже показывает уведомления, возможны дубли.
-
-## Обновление и удаление
-
-На Windows заверши TGFocus через трей и распакуй новый выпуск в отдельную папку целиком. Настройки остаются в `%LOCALAPPDATA%\TGFocus`. Если включена автозагрузка, запусти новую копию и нажми **«Обновить путь к этой копии TGFocus»**. Инструкция описывает [системные записи, удаление приложения и отдельных пользовательских данных](WINDOWS-UNINSTALL.ru.md).
-
-На Mac заверши приложение и замени его в **Программах** новой версией. Правила хранятся в `~/Library/Application Support/TelegramFocus`, секреты — отдельно в Связке ключей.
-
-Если TGFocus сообщает об ошибке чтения `rules.json`, исходный файл защищён от перезаписи, а изменения действуют только до перезапуска. Заверши приложение, сохрани копию файла из папки данных и восстанови корректный JSON либо переименуй повреждённый файл, затем запусти TGFocus. При отсутствии `rules.json` создаются начальные правила с выключенным фильтром; сессию и ключи удалять не нужно.
-
-Автоматического обновления нет. Новые готовые версии публикуются в **[GitHub Releases](https://github.com/MXLev/tgfocus/releases)**; архивы Actions предназначены для проверки изменений до релиза.
-
-## Для разработчиков
-
-- [Сборка, проверки и процесс релизов](CONTRIBUTING.md).
-- Windows: `py -3.13 source/Windows/build.py` на Windows x64 с Python 3.13.
-- macOS: `python3.13 source/build.py` на Apple Silicon с macOS 14+, Python 3.13 и Xcode Command Line Tools. Исходники могут содержать функции следующего выпуска; для пересборки опубликованной версии выбери её тег.
-- [Сообщить об ошибке](https://github.com/MXLev/tgfocus/issues) · [Security policy](SECURITY.md) · [Code signing policy](CODE_SIGNING_POLICY.md).
-
-Проект поддерживает [MXLev](https://github.com/MXLev); код и проверки создавались с помощью OpenAI Codex. Для Telegram используется [Telethon](https://github.com/LonamiWebs/Telethon), Windows-интерфейс — PySide6, macOS — SwiftUI, упаковка — PyInstaller. Это не официальный клиент Telegram.
-
-[MIT](LICENSE). Лицензии сторонних компонентов включены в готовые пакеты.
+TGFocus uses Telethon, PySide6 on Windows, SwiftUI on macOS and PyInstaller for packaging. Third-party license notices are bundled. MXLev maintains the project with assistance from OpenAI Codex. TGFocus is independent of Telegram. [MIT license](LICENSE) · [Report a bug](https://github.com/MXLev/tgfocus/issues) · [Security policy](SECURITY.md)
