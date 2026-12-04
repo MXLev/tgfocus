@@ -193,6 +193,26 @@ async def active_memory():
     return samples
 
 
+async def first_decision(count, repeats):
+    """Include config application and the first keyword lookup after each edit."""
+    from worker import Worker
+    worker = Worker()
+    worker.client = local_telegram
+    samples = []
+    with open(os.devnull, "w") as sink, redirect_stdout(sink):
+        for n in range(repeats + 1):
+            config = settings(count)
+            config["keywords"][-1] += str(n)
+            event = Event(4 * n, "direct", count)
+            start, cpu = time.perf_counter_ns(), time.process_time_ns()
+            await worker.command({"command": "config", "config": config})
+            await worker.on_message(event)
+            timing = sample(start, cpu, 1)
+            if n:
+                samples.append(timing)
+    return result(samples)
+
+
 def idle_worker(source, repeats, seconds):
     """Measure resident pages and process CPU ticks of the child after its first config."""
     if not Path("/proc/self/stat").is_file():
@@ -226,7 +246,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1],
                         help="source/ directory of the checkout being measured")
-    parser.add_argument("--case", choices=["all", "worker", "gui", "tray", "idle", "memory"], default="all")
+    parser.add_argument("--case", choices=["all", "worker", "gui", "tray", "idle", "memory", "first"], default="all")
     parser.add_argument("--repeat", type=int, default=7)
     parser.add_argument("--batch", type=int, default=200)
     parser.add_argument("--idle-seconds", type=float, default=5)
@@ -256,13 +276,16 @@ def main():
                     assert window.activities.count() == 50
     if args.case in ("all", "idle"):
         results["idle"] = idle_worker(source, args.repeat, args.idle_seconds)
-    if args.case in ("all", "memory") and Path("/proc/self/stat").is_file():
-        if args.case == "memory":
-            results["active_memory"] = asyncio.run(active_memory())
-        else:
-            # Keep Qt and earlier workloads out of the worker's resident set.
+    if args.case == "first":
+        for count in (5, 100, 500):
+            results[f"first_decision_{count}"] = asyncio.run(first_decision(count, args.repeat))
+    if args.case == "memory" and Path("/proc/self/stat").is_file():
+        results["active_memory"] = asyncio.run(active_memory())
+    if args.case == "all":
+        # Isolate rule edits and worker RSS from earlier workloads and Qt.
+        for case in ("first", "memory"):
             results.update(json.loads(subprocess.check_output(
-                [sys.executable, __file__, "--case", "memory", "--source", str(source)])))
+                [sys.executable, __file__, "--case", case, "--source", str(source), "--repeat", str(args.repeat)])))
     print(json.dumps(results, indent=2))
 
 
