@@ -137,8 +137,7 @@ class ClassifierTests(unittest.IsolatedAsyncioTestCase):
 class WorkerAITests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.worker = Worker()
-        self.worker.config = copy.deepcopy(CONFIG)
-        self.worker.ai_key = "TEST_KEY"
+        self.worker.set_config(dict(copy.deepcopy(CONFIG), aiApiKey="TEST_KEY"))
         self.worker.ai.classify = AsyncMock(return_value=Classification("high", "ok"))
         self.worker.is_chat_muted = AsyncMock(return_value=False)
         self.output = io.StringIO()
@@ -188,7 +187,7 @@ class WorkerAITests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(statuses[-1]["connection"], expected)
 
     async def test_excluded_private_chat_never_calls_ai_and_uses_local_rules(self):
-        self.worker.config["aiExcludedChats"] = [dict(id="10", name="Private")]
+        self.worker.set_config(dict(self.worker.config, aiApiKey="TEST_KEY", aiExcludedChats=[dict(id="10", name="Private")]))
         await self.worker.on_message(self.event())
         self.assertFalse(self.messages()[-1]["allowed"])
         await self.worker.on_message(self.event(id=8, raw_text="срочно"))
@@ -203,7 +202,7 @@ class WorkerAITests(unittest.IsolatedAsyncioTestCase):
         self.worker.ai.classify.assert_not_awaited()
 
     async def test_vip_and_enabled_mention_are_local(self):
-        self.worker.config["people"] = [dict(id="10", name="VIP")]
+        self.worker.set_config(dict(self.worker.config, aiApiKey="TEST_KEY", people=[dict(id="10", name="VIP")]))
         await self.worker.on_message(self.event())
         await self.worker.on_message(self.event(id=8, is_private=False, is_group=True,
                                                message=SimpleNamespace(action=None, mentioned=True)))
@@ -213,22 +212,23 @@ class WorkerAITests(unittest.IsolatedAsyncioTestCase):
     async def test_unlisted_group_is_not_sent_but_selected_keyword_chat_is(self):
         await self.worker.on_message(self.event(is_private=False, is_group=True))
         self.worker.ai.classify.assert_not_awaited()
-        self.worker.config["chats"] = [dict(id="10", keywordsOnly=True)]
+        self.worker.set_config(dict(self.worker.config, aiApiKey="TEST_KEY", chats=[dict(id="10", keywordsOnly=True)]))
         await self.worker.on_message(self.event(id=8, is_private=False, is_group=True))
         self.worker.ai.classify.assert_awaited_once()
         self.assertTrue(self.messages()[-1]["allowed"])
 
     async def test_excluded_group_is_not_sent_even_with_matching_words(self):
-        self.worker.config.update(chats=[dict(id="10", keywordsOnly=True)], aiExcludedChats=[dict(id="10")])
+        self.worker.set_config(dict(self.worker.config, aiApiKey="TEST_KEY",
+                                    chats=[dict(id="10", keywordsOnly=True)], aiExcludedChats=[dict(id="10")]))
         await self.worker.on_message(self.event(is_private=False, is_group=True, raw_text="срочно"))
         self.worker.ai.classify.assert_not_awaited()
         self.assertTrue(self.messages()[-1]["allowed"])
 
     async def test_paused_filter_does_no_work(self):
         for field in ["enabled", "processingEnabled"]:
-            self.worker.config[field] = False
+            self.worker.set_config({**self.worker.config, field: False, "aiApiKey": "TEST_KEY"})
             await self.worker.on_message(object())
-            self.worker.config[field] = True
+            self.worker.set_config({**self.worker.config, field: True, "aiApiKey": "TEST_KEY"})
         self.worker.is_chat_muted.assert_not_awaited()
         self.worker.ai.classify.assert_not_awaited()
 

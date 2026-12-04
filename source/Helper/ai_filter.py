@@ -1,5 +1,6 @@
 """Opt-in priority classification. No message history, credentials, or names in prompts."""
 from localization import msg
+from rules import Rules
 import asyncio
 import json
 import ssl
@@ -16,23 +17,24 @@ PRIORITIES = {"low": 0, "normal": 1, "high": 2, "urgent": 3}
 LABELS = {"low": msg("low"), "normal": msg("normal"), "high": msg("high"), "urgent": msg("urgent")}
 
 
-def eligible(message, config):
+def eligible(message, config, rules=None):
     """Replace keyword checks only; explicit local exceptions never need an API call."""
     if not config.get("aiEnabled", False) or not message.get("text", "").strip():
         return False
     if any(message.get(key, False) for key in ("outgoing", "service", "stale", "muted", "muteUnknown")):
         return False
-    if str(message.get("chatId", "")) in {str(x["id"]) for x in config.get("aiExcludedChats", [])}:
+    if rules is None:
+        rules = Rules(config)
+    chat_id = str(message.get("chatId", ""))
+    if chat_id in rules.ai_exclusions:
         return False
     kind = message.get("kind", "private")
     if kind == "private":
-        return not config.get("allPrivate", False) and str(message.get("senderId", "")) not in {
-            str(x["id"]) for x in config.get("people", [])}
+        return not config.get("allPrivate", False) and str(message.get("senderId", "")) not in rules.people
     if kind == "group" and ((config.get("allowMentions", True) and message.get("mentioned", False)) or
                             (config.get("allowReplies", True) and message.get("replyToMe", False))):
         return False
-    return any(str(chat["id"]) == str(message.get("chatId", "")) and chat.get("keywordsOnly", True)
-               for chat in config.get("chats", []))
+    return chat_id in rules.ai_chats
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

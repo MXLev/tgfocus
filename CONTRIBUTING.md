@@ -16,6 +16,8 @@ python3.13 -m venv .venv
 
 The Windows tray client lives in `source/Windows`; see [WINDOWS.ru.md](WINDOWS.ru.md). On Windows x64 with Python 3.13 run `py -3.13 source/Windows/build.py` to build/test a self-contained portable ZIP. Qt-specific tests skip if PySide6 is absent from Linux/macOS environments. The Windows workflow tests real DPAPI and frozen imports/GUI/worker on the hosted Windows image; visible Windows 11 notifications and Do Not Disturb behavior require a desktop check. Never use real keys or accounts in CI.
 
+The offline performance benchmark compares message processing, tray history and idle worker memory across checkouts. The report includes the workloads, measured timings and reproduction commands. [Performance report (Russian)](reports/performance-2026-12-04.ru.md)
+
 Building the native app requires an Apple Silicon Mac, macOS 14+, Python 3.13, and Xcode Command Line Tools. To package a DMG, also install [Homebrew](https://brew.sh/) and GNU coreutils. These are build tools, not requirements for users installing the DMG:
 
 ```sh

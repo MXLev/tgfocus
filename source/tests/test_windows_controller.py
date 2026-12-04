@@ -21,7 +21,7 @@ from window import SettingsWindow
 
 
 class FakeBridge(QObject):
-    event = Signal(dict)
+    event = Signal(object)
     error = Signal(str)
     stopped = Signal()
 
@@ -418,6 +418,52 @@ class ControllerTests(unittest.TestCase):
         window.show_page("ai")
         self.assertTrue(window.isVisible())
         window.close()
+
+    def test_tray_history_catches_up_on_show_and_then_adds_one_row(self):
+        self.controller.update_config({"enabled": True})
+        window = SettingsWindow(self.controller)
+        self.addCleanup(window.deleteLater)
+        general_updates = []
+        self.controller.changed.connect(lambda: general_updates.append(True))
+        for number in range(75):
+            self.controller.receive(dict(type="message", allowed=False, title=f"Chat {number}", reason="Test"))
+        self.assertEqual(window.activities.count(), 0)
+        self.assertEqual(general_updates, [])
+        window.show_page("overview")
+        self.assertEqual(window.activities.count(), 50)
+        self.assertIn("Chat 74 ·", window.activities.item(0).text())
+        self.assertIn("Chat 25 ·", window.activities.item(49).text())
+        self.controller.receive(dict(type="message", allowed=False, title="Latest", reason="Test"))
+        self.assertEqual(window.activities.count(), 50)
+        self.assertIn("Latest ·", window.activities.item(0).text())
+        self.assertIn("Chat 26 ·", window.activities.item(49).text())
+        self.assertIn("76", window.counters.text())
+        window.close()
+
+    def test_unchanged_dnd_still_checks_before_each_toast_without_resending_rules(self):
+        self.controller.dnd.read.return_value = (True, "DND on")
+        self.controller.update_config({"enabled": True, "windowsFocusAutomation": True})
+        self.controller.dnd.read.reset_mock()
+        before = list(self.controller.bridge.commands)
+        for _ in range(2):
+            self.controller.receive(dict(type="message", allowed=True, text="Test"))
+        self.assertEqual(self.controller.dnd.read.call_count, 2)
+        self.assertEqual(self.controller.notifications.show.call_count, 2)
+        self.assertEqual(self.controller.bridge.commands, before)
+
+    def test_worker_event_from_another_thread_runs_on_gui_thread(self):
+        self.controller.update_config({"enabled": True})
+        delivered = []
+        self.controller.activity_changed.connect(lambda: delivered.append(threading.get_ident()))
+        event = dict(type="message", allowed=False, title="Test", reason="Keyword: urgent",
+                     localizations={"ru": {"reason": "Ключевое слово: urgent"}})
+        sender = threading.Thread(target=self.controller.bridge.event.emit, args=(event,))
+        sender.start()
+        sender.join(timeout=2)
+        self.assertEqual(delivered, [])
+        self.application.processEvents()
+        self.assertEqual(delivered, [threading.get_ident()])
+        self.assertEqual(self.controller.activities[0]["reason"].russian, "Ключевое слово: urgent")
 
 
 if __name__ == "__main__": unittest.main()

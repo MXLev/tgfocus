@@ -240,13 +240,19 @@ def main():
         quit_action = menu.addAction(tr("Quit TGFocus"), application.quit)
         tray.setContextMenu(menu)
 
+        icon_enabled = False  # The tray is constructed with the disabled icon.
+
         def refresh():
+            nonlocal icon_enabled
             status.setText(shown(controller.filter_title))
             connection.setText(shown(controller.status_text))
             blocker = QSignalBlocker(master)
             master.setChecked(controller.config.get("enabled", False))
             del blocker
-            tray.setIcon(tray_icon(controller.effective_filter_enabled))
+            enabled = controller.effective_filter_enabled
+            if enabled != icon_enabled:
+                tray.setIcon(tray_icon(enabled))
+                icon_enabled = enabled
             tray.setToolTip("TGFocus — " + shown(controller.filter_title) + "\n" + shown(controller.status_text))
 
         def retranslate():

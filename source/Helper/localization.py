@@ -11,6 +11,8 @@ def russian_strings():
 
 class Message(str):
     """English text is also the plain-string fallback in the worker protocol."""
+    __slots__ = ("russian",)
+
     def __new__(cls, english, russian):
         value = super().__new__(cls, english)
         value.russian = russian

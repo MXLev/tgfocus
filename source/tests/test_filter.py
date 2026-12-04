@@ -2,6 +2,8 @@ import asyncio
 import copy
 import io
 import json
+import random
+import re
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -11,7 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Helper"))
-from rules import decide, keyword_match
+from rules import decide, keyword_match, KeywordMatcher, normalize, Rules
 from worker import Worker
 
 BASE = dict(enabled=True, allPrivate=False, keywords=["срочно", "позвони", "нужна помощь"],
@@ -87,11 +89,41 @@ class RulesTests(unittest.TestCase):
     def test_numerical_ids_normalized(self):
         self.assertTrue(decide(dict(kind="private", senderId=42), BASE).allowed)
 
+    def test_index_preserves_literal_unicode_boundaries_and_first_configured_match(self):
+        pieces = ["call", "CALL", "Ёж", "е\u0308ж", "Straße", "STRASSE", "字", "_", "42",
+                  "İ", "i\u0307", "++", ".*", "#", "🧩", "(", "\t", " ", "\u00a0", "\n"]
+        rng = random.Random(217)
+        for _ in range(25):
+            words = ["C++", " call  me ", "call", "#42", ".*", " "]
+            words += ["".join(rng.choices(pieces, k=rng.randint(1, 4))) for _ in range(24)]
+            rng.shuffle(words)
+            matcher = KeywordMatcher(words)
+            reference = []
+            for value in words:
+                word = normalize(value).strip()
+                if word:
+                    literal = r"\s+".join(re.escape(part) for part in word.split())
+                    reference.append((word, re.compile(r"(?<!\w)" + literal + r"(?!\w)")))
+            texts = [f"({a}) {b}" for a, b in zip(words, reversed(words))]
+            texts += ["".join(rng.choices(pieces, k=15)) for _ in range(30)]
+            for text in texts:
+                folded = normalize(text)
+                expected = next((word for word, pattern in reference if pattern.search(folded)), None)
+                self.assertEqual(matcher.match(text), expected, (words, text))
+
+    def test_duplicate_chat_ids_preserve_local_and_ai_precedence(self):
+        from ai_filter import eligible
+        config = dict(BASE, aiEnabled=True, chats=[dict(id=10, keywordsOnly=False), dict(id="10", keywordsOnly=True)])
+        rules = Rules(config)
+        message = dict(kind="group", chatId=10, text="hello")
+        self.assertEqual(rules.decide(message).reason, "Chat on the exceptions list")
+        self.assertTrue(eligible(message, config, rules))
+
 
 class WorkerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.worker = Worker()
-        self.worker.config = copy.deepcopy(BASE)
+        self.worker.set_config(copy.deepcopy(BASE))
         # Event tests isolate rule/auth handling; real mute-policy requests have
         # their own tests below.
         muting = patch.object(self.worker, 'is_chat_muted', new=AsyncMock(return_value=False))
@@ -122,7 +154,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_disabled_filter_skips_all_event_work(self):
         for config in [dict(BASE, enabled=False), dict(BASE, processingEnabled=False)]:
-            self.worker.config = config
+            self.worker.set_config(config)
             await self.worker.on_message(object())  # Even reading event fields would fail.
         self.worker.is_chat_muted.assert_not_awaited()
         self.assertEqual(self.messages(), [])
@@ -130,16 +162,16 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_pause_during_mute_request_does_not_emit_message(self):
         async def pause(*args):
-            self.worker.config["processingEnabled"] = False
+            self.worker.set_config(dict(self.worker.config, processingEnabled=False))
             return False
         self.worker.is_chat_muted.side_effect = pause
         await self.worker.on_message(self.event())
         self.assertEqual(self.messages(), [])
 
     async def test_resuming_runtime_processing_uses_current_rules(self):
-        self.worker.config["processingEnabled"] = False
+        self.worker.set_config(dict(self.worker.config, processingEnabled=False))
         await self.worker.on_message(self.event())
-        self.worker.config["processingEnabled"] = True
+        self.worker.set_config(dict(self.worker.config, processingEnabled=True))
         await self.worker.on_message(self.event())
         self.assertEqual(len(self.messages()), 1)
         self.assertTrue(self.messages()[0]["allowed"])
@@ -153,6 +185,13 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(item["allowed"])
         self.assertEqual(item["text"], "срочно")
         self.assertEqual(item["url"], "tg://resolve?domain=example")
+
+    async def test_unmuted_message_searches_rules_once(self):
+        with patch.object(self.worker.rules, "decide", wraps=self.worker.rules.decide) as lookup:
+            await self.worker.on_message(self.event())
+        self.assertEqual(lookup.call_count, 1)
+        self.worker.is_chat_muted.assert_awaited_once()
+        self.assertTrue(self.messages()[-1]["allowed"])
 
     async def test_suppressed_text_not_forwarded(self):
         await self.worker.on_message(self.event(raw_text="секретный обычный текст"))
@@ -190,42 +229,42 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             get_reply_message=AsyncMock(return_value=SimpleNamespace(out=original_out), side_effect=fetch_error))
 
     async def test_reply_to_me_uses_reply_switch_instead_of_telegram_mention_flag(self):
-        self.worker.config.update(allowMentions=True, allowReplies=False)
+        self.worker.set_config(dict(self.worker.config, allowMentions=True, allowReplies=False))
         await self.worker.on_message(self.reply_event())
         self.assertFalse(self.messages()[-1]["allowed"])
 
     async def test_reply_to_me_passes_with_mentions_disabled(self):
-        self.worker.config.update(allowMentions=False, allowReplies=True)
+        self.worker.set_config(dict(self.worker.config, allowMentions=False, allowReplies=True))
         await self.worker.on_message(self.reply_event())
         self.assertTrue(self.messages()[-1]["allowed"])
         self.assertEqual(self.messages()[-1]["reason"], "Reply to your message")
 
     async def test_explicit_username_mention_in_reply_can_pass_independently(self):
         from telethon.tl.types import MessageEntityMention
-        self.worker.config.update(allowMentions=True, allowReplies=False)
+        self.worker.set_config(dict(self.worker.config, allowMentions=True, allowReplies=False))
         await self.worker.on_message(self.reply_event(entities=[(MessageEntityMention(0, 7), "@MyName")]))
         self.assertTrue(self.messages()[-1]["allowed"])
         self.assertEqual(self.messages()[-1]["reason"], "You were mentioned")
 
     async def test_mention_of_another_user_does_not_override_disabled_replies(self):
         from telethon.tl.types import MessageEntityMention
-        self.worker.config.update(allowMentions=True, allowReplies=False)
+        self.worker.set_config(dict(self.worker.config, allowMentions=True, allowReplies=False))
         await self.worker.on_message(self.reply_event(entities=[(MessageEntityMention(0, 6), "@other")]))
         self.assertFalse(self.messages()[-1]["allowed"])
 
     async def test_reply_to_someone_else_is_not_reply_to_me(self):
-        self.worker.config.update(allowMentions=False, allowReplies=True)
+        self.worker.set_config(dict(self.worker.config, allowMentions=False, allowReplies=True))
         await self.worker.on_message(self.reply_event(original_out=False))
         self.assertFalse(self.messages()[-1]["allowed"])
 
     async def test_unavailable_reply_does_not_turn_into_mention(self):
-        self.worker.config.update(allowMentions=True, allowReplies=False)
+        self.worker.set_config(dict(self.worker.config, allowMentions=True, allowReplies=False))
         await self.worker.on_message(self.reply_event(fetch_error=RuntimeError('unavailable')))
         self.assertFalse(self.messages()[-1]["allowed"])
 
     async def test_id_mention_in_unavailable_reply_still_passes(self):
         from telethon.tl.types import MessageEntityMentionName
-        self.worker.config.update(allowMentions=True, allowReplies=False)
+        self.worker.set_config(dict(self.worker.config, allowMentions=True, allowReplies=False))
         await self.worker.on_message(self.reply_event(fetch_error=RuntimeError('unavailable'),
             entities=[(MessageEntityMentionName(0, 4, 42), "User")]))
         self.assertTrue(self.messages()[-1]["allowed"])

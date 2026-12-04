@@ -12,7 +12,9 @@ from protocol import CommandQueue, LineDecoder
 
 
 class WorkerBridge(QObject):
-    event = Signal(dict)
+    # Each decoded object belongs to one event. Pass it to the GUI thread
+    # directly instead of copying its entire tree through a QVariantMap.
+    event = Signal(object)
     error = Signal(object)
     stopped = Signal()
 
