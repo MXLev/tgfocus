@@ -8,23 +8,25 @@ import time
 from collections import OrderedDict
 from datetime import datetime, timezone
 
-from rules import decide, Decision
+from rules import Decision, Rules
 from ai_filter import AIClassifier, eligible as ai_eligible, PRIORITIES, LABELS
 
 logging.disable(logging.CRITICAL)
+_event_encoder = json.JSONEncoder(ensure_ascii=False)
 
 
 def emit(event_type, **fields):
     translations = localized_fields(fields)
     if translations:
         fields["localizations"] = {"ru": translations}
-    print(json.dumps(dict(type=event_type, **fields), ensure_ascii=False), flush=True)
+    sys.stdout.write(_event_encoder.encode({"type": event_type, **fields}) + "\n")
+    sys.stdout.flush()
 
 
 class Worker:
     def __init__(self):
         self.client = None
-        self.config = {}
+        self.rules = Rules({})
         self.phone = ""
         self.phone_hash = None
         self.seen = OrderedDict()
@@ -304,7 +306,7 @@ class Worker:
         return settings
 
     async def is_chat_muted(self, event, kind):
-        from telethon.tl.types import InputNotifyPeer, InputNotifyUsers, InputNotifyChats, InputNotifyBroadcasts, InputNotifyForumTopic
+        from telethon.tl import types
         try:
             peer = await event.get_input_chat()
             header = getattr(getattr(event, "message", None), "reply_to", None)
@@ -315,7 +317,7 @@ class Worker:
                 elif getattr(getattr(event, "chat", None), "forum", False):
                     topic_id = 1  # General topic has no forum reply header.
             if topic_id is not None:
-                topic = await self.notification_settings(("topic", event.chat_id, topic_id), InputNotifyForumTopic(peer, topic_id))
+                topic = await self.notification_settings(("topic", event.chat_id, topic_id), types.InputNotifyForumTopic(peer, topic_id))
                 if topic is None:
                     return None
                 until = topic.mute_until
@@ -323,12 +325,12 @@ class Worker:
                     if until.tzinfo is None:
                         until = until.replace(tzinfo=timezone.utc)
                     return until > datetime.now(timezone.utc)
-            settings = await self.notification_settings(("peer", event.chat_id), InputNotifyPeer(peer))
+            settings = await self.notification_settings(("peer", event.chat_id), types.InputNotifyPeer(peer))
             if settings is None:
                 return None
             until = settings.mute_until
             if until is None:
-                category = {"private": InputNotifyUsers, "group": InputNotifyChats, "channel": InputNotifyBroadcasts}[kind]
+                category = {"private": types.InputNotifyUsers, "group": types.InputNotifyChats, "channel": types.InputNotifyBroadcasts}[kind]
                 settings = await self.notification_settings(("global", kind), category())
                 if settings is None:
                     return None
@@ -351,7 +353,22 @@ class Worker:
         return False
 
     def processing_enabled(self):
-        return self.config.get("enabled", True) and self.config.get("processingEnabled", True)
+        config = self.rules.config
+        return config.get("enabled", True) and config.get("processingEnabled", True)
+
+    @property
+    def config(self):
+        return self.rules.config
+
+    def set_config(self, value):
+        config = dict(value)
+        key = config.pop("aiApiKey", "")
+        changed = config != self.config
+        if changed or key != self.ai_key:
+            self.config_generation += 1
+        if changed:
+            self.rules = Rules(config)
+        self.ai_key = key
 
     @staticmethod
     def report_ai_status(result):
@@ -364,7 +381,8 @@ class Worker:
         # classify messages, or send IPC events while delivery is paused.
         if not self.processing_enabled():
             return
-        config, generation = self.config, self.config_generation
+        rules, generation = self.rules, self.config_generation
+        config = rules.config
         try:
             key = (event.chat_id, event.id)
             if key in self.seen:
@@ -390,16 +408,16 @@ class Worker:
             sender_name = sender_name or getattr(sender, "title", None) or "Telegram"
             title = sender_name if kind == "private" else (getattr(chat, "title", None) or msg("Group"))
             text = event.raw_text or ""
-            display = text[:600] or (msg("Voice message") if event.voice else msg("Video message") if event.video_note else msg("Attachment"))
+            chat_id, message_id = str(event.chat_id), str(event.id)
             username = getattr(chat, "username", None)
             if username:
                 url = "tg://resolve?domain=" + username
                 if kind != "private":
-                    url += "&post=" + str(event.id)
+                    url += "&post=" + message_id
             elif kind == "private" and getattr(chat, "phone", None):
                 url = "tg://resolve?phone=" + str(chat.phone)
-            elif str(event.chat_id).startswith("-100"):
-                url = "tg://privatepost?channel=" + str(event.chat_id)[4:] + "&post=" + str(event.id)
+            elif chat_id.startswith("-100"):
+                url = "tg://privatepost?channel=" + chat_id[4:] + "&post=" + message_id
             else:
                 # There is no public desktop deep link for a user without a username/phone,
                 # or a legacy basic group. Open Telegram rather than invent an ID link.
@@ -417,22 +435,24 @@ class Worker:
                     except Exception:
                         pass  # Unresolved replies must not bypass the mention switch.
                 mentioned = personal_mention
-            candidate = dict(chatId=str(event.chat_id), senderId=str(event.sender_id or ""),
+            candidate = dict(chatId=chat_id, senderId=str(event.sender_id or ""),
                        kind=kind, text=text, outgoing=bool(event.out),
                        mentioned=mentioned, replyToMe=reply_to_me,
                        service=bool(event.message.action),
                        stale=(datetime.now(timezone.utc) - event.date).total_seconds() > 120)
-            result = decide(candidate, config)
-            use_ai = ai_eligible(candidate, config)
+            result = rules.decide(candidate)
+            use_ai = ai_eligible(candidate, config, rules)
             if result.allowed or use_ai:
                 muted = await self.is_chat_muted(event, kind)
                 candidate.update(muted=muted is True, muteUnknown=muted is None)
-                result = decide(candidate, config)
+                if muted is True or muted is None:
+                    result = rules.decide(candidate)
+                    use_ai = False
             mute_generation = self.notify_generation
             if not self.processing_enabled() or generation != self.config_generation:
                 return
             # Muted and excluded chats are rejected before any external request.
-            if use_ai and ai_eligible(candidate, config):
+            if use_ai:
                 classified = await self.ai.classify(candidate, config, self.ai_key)
                 if (not self.processing_enabled() or generation != self.config_generation or
                         mute_generation != self.notify_generation):
@@ -443,9 +463,12 @@ class Worker:
                     allowed = PRIORITIES[classified.priority] >= PRIORITIES.get(threshold, 2)
                     result = Decision(allowed, msg("AI priority: {0}", LABELS[classified.priority]))
             # Only forwarded messages include their body; suppressed messages leave no text in the UI.
+            display = ""
+            if result.allowed:
+                display = text[:600] or (msg("Voice message") if event.voice else msg("Video message") if event.video_note else msg("Attachment"))
             emit("message", allowed=result.allowed, reason=result.reason, title=title,
-                 sender=sender_name, kind=kind, text=display if result.allowed else "",
-                 url=url, chatId=str(event.chat_id), messageId=str(event.id))
+                 sender=sender_name, kind=kind, text=display,
+                 url=url, chatId=chat_id, messageId=message_id)
         except Exception:
             emit("error", message=msg("Could not process one message. TGFocus will continue checking new messages."), recoverable=True)
 
@@ -459,6 +482,23 @@ class Worker:
         emit("dialogs", items=result)
 
     async def command(self, data):
+        # A disconnected app can edit and simulate rules without loading the
+        # Telegram client and its generated protocol classes into memory.
+        try:
+            if data.get("command") == "config":
+                self.set_config(data["config"])
+                emit("configSaved")
+            elif data.get("command") == "simulate":
+                result = self.rules.decide(data["message"])
+                emit("simulation", allowed=result.allowed, reason=result.reason)
+            else:
+                return await self.client_command(data)
+        except Exception as error:
+            # Only the exception class is surfaced; exceptions can contain credentials.
+            emit("error", message=msg("Operation failed ({0}). Try reconnecting.", type(error).__name__))
+        return True
+
+    async def client_command(self, data):
         from telethon import errors
         action = data.get("command")
         try:
@@ -466,14 +506,7 @@ class Worker:
                 remaining = max(1, int(self.auth_retry_after - time.monotonic()) + 1)
                 emit("error", message=msg("Telegram asked you to wait. About {0} seconds remaining.", remaining), recoverable=True)
                 return True
-            if action == "config":
-                config = dict(data["config"])
-                key = config.pop("aiApiKey", "")
-                if config != self.config or key != self.ai_key:
-                    self.config_generation += 1
-                self.config, self.ai_key = config, key
-                emit("configSaved")
-            elif action == "testAI":
+            if action == "testAI":
                 if not self.ai_test_task or self.ai_test_task.done():
                     config, generation, key = self.config, self.config_generation, self.ai_key
                     async def test_ai():
@@ -520,9 +553,6 @@ class Worker:
                     await self.dialogs()
                 else:
                     emit("error", message=msg("Connect your Telegram account first."), recoverable=True)
-            elif action == "simulate":
-                result = decide(data["message"], self.config)
-                emit("simulation", allowed=result.allowed, reason=result.reason)
             elif action == "logout":
                 # A background reconnect must not re-authorize while logout is
                 # revoking this same session. Failed logout resumes monitoring.
@@ -565,9 +595,6 @@ class Worker:
             emit("error", message=msg("Telegram did not accept the API ID or API Hash. Check both values."))
         except (OSError, asyncio.TimeoutError, ConnectionError):
             emit("error", message=msg("Could not reach Telegram. Check your internet connection or VPN and select Connect again."))
-        except Exception as error:
-            # Only the exception class is surfaced; exceptions can contain credentials.
-            emit("error", message=msg("Operation failed ({0}). Try reconnecting.", type(error).__name__))
         return True
 
     async def run(self):

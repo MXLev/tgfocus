@@ -30,6 +30,7 @@ class _ResumeFilter(QAbstractNativeEventFilter):
 
 class Controller(QObject):
     changed = Signal()
+    activity_changed = Signal()
     language_changed = Signal()
     qr_changed = Signal(str)
     simulation_received = Signal(bool, object)
@@ -121,7 +122,7 @@ class Controller(QObject):
         return True
 
     def _mark_startup_offer_shown(self):
-        self.config["startupOfferShown"] = True
+        self.config = dict(self.config, startupOfferShown=True)
         if not self._smoke and not self.config_store.load_failed:
             try:
                 self.config_store.save(self.config)
@@ -197,7 +198,7 @@ class Controller(QObject):
         if self.config.get("enabled") and self.config.get("windowsFocusAutomation"):
             if not self._smoke:
                 self.dnd.start()
-            self._refresh_focus()
+            self.focus_state, self.focus_status = self._read_focus()
         else:
             self.dnd.close()
             self.focus_state = None
@@ -209,18 +210,25 @@ class Controller(QObject):
         if not self._closing and self.config.get("enabled") and self.config.get("windowsFocusAutomation"):
             self._refresh_focus()
 
-    def _refresh_focus(self):
+    def _read_focus(self):
         if self._smoke:
-            self.focus_state, self.focus_status = None, msg("Test mode does not access the user’s current state")
-        else:
-            self.focus_state, self.focus_status = self.dnd.read()
-        self._sync_config()
+            return None, msg("Test mode does not access the user’s current state")
+        return self.dnd.read()
+
+    def _refresh_focus(self):
+        state, status = self._read_focus()
+        if (state, status) == (self.focus_state, self.focus_status):
+            return
+        state_changed = state != self.focus_state
+        self.focus_state, self.focus_status = state, status
+        if state_changed:
+            self._sync_config()
         self.changed.emit()
 
     def _sync_config(self):
         if not self.helper_ready or self._closing:
             return
-        config = copy.deepcopy(self.config)
+        config = self.config.copy()
         config.pop("startupOfferShown", None)
         config["processingEnabled"] = self.effective_filter_enabled
         config["aiApiKey"] = self._secrets.get("aiKeys", {}).get(config.get("aiProvider"), "") if config.get("aiEnabled") else ""
@@ -355,7 +363,7 @@ class Controller(QObject):
         return self.notifications is not None and self.notifications.show(shown(title), shown(body), subtitle=shown(subtitle),
             silent=silent, url=url, on_activate=on_activate)
 
-    @Slot(dict)
+    @Slot(object)
     def receive(self, event):
         event = restore_fields(event)
         kind = event.get("type")
@@ -410,8 +418,10 @@ class Controller(QObject):
                 self._notify(msg("AI connection unavailable"),
                     msg("The AI filter is temporarily unavailable. Local rules are in use. Check your AI settings."),
                     silent=True, on_activate=lambda: self.settings_requested.emit("ai"))
-        elif kind == "message" and self.effective_filter_enabled:
-            self._message(event)
+        elif kind == "message":
+            if self.effective_filter_enabled:
+                self._message(event)
+            return
         self.changed.emit()
 
     def _message(self, event):
@@ -424,14 +434,20 @@ class Controller(QObject):
                 return
         self.passed += int(allowed)
         self.suppressed += int(not allowed)
-        self.activities.appendleft({"time": datetime.now().strftime("%H:%M:%S"), "title": event.get("title", "Telegram"),
+        self.activities.appendleft({"time": datetime.now().time().isoformat(timespec="seconds"), "title": event.get("title", "Telegram"),
             "reason": event.get("reason", ""), "allowed": allowed, "url": event.get("url", "tg://")})
         if allowed:
-            body = event.get("text", msg("New message")) if self.config.get("showPreview") else msg("New priority message in Telegram")
+            if self.config.get("showPreview"):
+                body = event["text"] if "text" in event else msg("New message")
+            else:
+                body = msg("New priority message in Telegram")
             if not self._notify(event.get("title", "Telegram"), body,
                 subtitle=event.get("sender", "") if event.get("kind") != "private" else "",
                 silent=not self.config.get("playSound"), url=event.get("url", "tg://")):
-                self.error_text = self.notifications.error if self.notifications else msg("System notifications are unavailable.")
+                error = self.notifications.error if self.notifications else msg("System notifications are unavailable.")
+                if error != self.error_text:
+                    self._worker_error(error)
+        self.activity_changed.emit()
 
     def shutdown(self):
         if self._closing:

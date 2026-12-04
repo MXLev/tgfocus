@@ -5,7 +5,6 @@ import ui_language
 from ui_language import shown, tr
 from static_texts import StaticTexts
 
-import json
 import re
 from version import VERSION
 
@@ -125,7 +124,7 @@ class SettingsWindow(QMainWindow):
         super().__init__()
         self.controller = controller
         self._config_snapshot = None
-        self._activity_snapshot = None
+        self._activity_total = None
         self._displayed_qr = None
         self._pickers = []
         self._simulation = None
@@ -169,6 +168,7 @@ class SettingsWindow(QMainWindow):
         controller.language_changed.connect(self.retranslate)
         self.retranslate()
         controller.changed.connect(self.refresh)
+        controller.activity_changed.connect(self.refresh_activity)
         controller.qr_changed.connect(self.render_qr)
         controller.simulation_received.connect(self.show_simulation)
         controller.startup_offer_requested.connect(lambda: QTimer.singleShot(0, self.offer_startup))
@@ -176,6 +176,7 @@ class SettingsWindow(QMainWindow):
 
     def retranslate(self):
         self._labels.apply()
+        self._activity_total = None
         self.setWindowTitle(tr("Telegram Focus — Windows v{0} (prerelease)", VERSION))
         self.version_label.setText(tr("Windows v{0} · prerelease", VERSION))
         if not self._sample_edited:
@@ -606,6 +607,10 @@ class SettingsWindow(QMainWindow):
         self.password.clear()
         self.ai_key.clear()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_activity()
+
     def connect_telegram(self):
         self.controller.connect_telegram(self.api_id.text().strip(), self.api_hash.text().strip())
         self.api_hash.clear()
@@ -727,7 +732,6 @@ class SettingsWindow(QMainWindow):
         self.startup_settings.setEnabled(bool(startup and startup.available))
         self.startup_status.setText(shown(startup.status_text) if startup else tr("Startup is disabled in test mode."))
         self.startup_repair.setVisible(bool(startup and startup.registered and not startup.current))
-        self.counters.setText(tr("Allowed by rules: {0} · Suppressed: {1}", controller.passed, controller.suppressed))
         self.ai_status.setText(shown(controller.ai_status))
         self.ai_key_status.setText(tr("Key saved for this provider") if controller.has_ai_key() else tr("No key saved"))
         self.ai_test.setEnabled(bool(controller.config.get("aiEnabled")) and controller.has_ai_key())
@@ -749,10 +753,9 @@ class SettingsWindow(QMainWindow):
             self.password.clear()
             self.code.clear()
         config = controller.config
-        snapshot = json.dumps(config, sort_keys=True, ensure_ascii=False)
-        if snapshot != self._config_snapshot:
-            previous = json.loads(self._config_snapshot) if self._config_snapshot is not None else {}
-            self._config_snapshot = snapshot
+        if config is not self._config_snapshot:
+            previous = self._config_snapshot or {}
+            self._config_snapshot = config
             for checkbox, key in [(self.master, "enabled"), (self.auto_focus, "windowsFocusAutomation"),
                 (self.all_private, "allPrivate"), (self.allow_mentions, "allowMentions"),
                 (self.allow_replies, "allowReplies"), (self.preview, "showPreview"),
@@ -784,10 +787,26 @@ class SettingsWindow(QMainWindow):
                             item.setCheckState(Qt.CheckState.Checked if value.get("keywordsOnly", True) else Qt.CheckState.Unchecked)
                         widget.addItem(item)
                         item.setSelected(str(value["id"]) in selected)
-        history = [(shown(item.get("title", "Telegram")), shown(item.get("reason", "")), bool(item.get("allowed")))
-                   for item in list(controller.activities)[:50]]
-        if history != self._activity_snapshot:
-            self._activity_snapshot = history
+        self.refresh_activity()
+
+    def refresh_activity(self):
+        if not self.isVisible():
+            return
+        controller = self.controller
+        total = controller.passed + controller.suppressed
+        if total == self._activity_total:
+            return
+        self.counters.setText(tr("Allowed by rules: {0} · Suppressed: {1}", controller.passed, controller.suppressed))
+        if self._activity_total == total - 1 and controller.activities:
+            self.activities.insertItem(0, self.activity_text(controller.activities[0]))
+            if self.activities.count() > len(controller.activities):
+                self.activities.takeItem(self.activities.count() - 1)
+        else:
             self.activities.clear()
-            for title, reason, allowed in history:
-                self.activities.addItem(("✓ " if allowed else "— ") + title + " · " + reason)
+            for item in controller.activities:
+                self.activities.addItem(self.activity_text(item))
+        self._activity_total = total
+
+    @staticmethod
+    def activity_text(item):
+        return ("✓ " if item["allowed"] else "— ") + shown(item["title"]) + " · " + shown(item["reason"])

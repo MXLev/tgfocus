@@ -21,6 +21,15 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(decoder.consume(b'{"next":true}\n{"partial"'), [{"next": True}])
         self.assertEqual(decoder.consume(b':1}\n'), [{"partial": 1}])
 
+    def test_limit_applies_to_whole_frames_including_split_ones(self):
+        frame = b'{"ok":1}'
+        decoder = LineDecoder(maximum=len(frame))
+        self.assertEqual(decoder.consume(frame[:3]), [])
+        self.assertEqual(decoder.consume(frame[3:] + b'\n\n' + frame + b'\n'), [{"ok": 1}] * 2)
+        self.assertEqual(decoder.consume(frame + b" "), [])
+        self.assertEqual(decoder.consume(frame + b"\n" + frame + b"\n"), [{"ok": 1}])
+        self.assertEqual(decoder.pending, b"")
+
     def test_config_updates_coalesce_and_precede_bounded_commands(self):
         queue = CommandQueue(maximum=1)
         self.assertTrue(queue.put({"command": "connect", "apiHash": "SECRET"}))

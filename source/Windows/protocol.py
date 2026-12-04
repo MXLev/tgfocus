@@ -13,23 +13,30 @@ class LineDecoder:
 
     def consume(self, data):
         objects = []
-        for index, fragment in enumerate(data.split(b"\n")):
-            if index:
-                if not self.discarding:
+        start = 0
+        while start < len(data):
+            newline = data.find(b"\n", start)
+            end = len(data) if newline < 0 else newline
+            if len(self.pending) + end - start > self.maximum:
+                self.discarding = True
+                self.pending.clear()
+            if not self.discarding:
+                line = data[start:end]
+                if self.pending or newline < 0:
+                    self.pending.extend(line)
+                    line = self.pending
+                if newline >= 0 and line:
                     try:
-                        value = json.loads(self.pending)
+                        value = json.loads(line)
                         if isinstance(value, dict):
                             objects.append(value)
                     except (ValueError, UnicodeError):
                         pass
-                self.pending.clear()
-                self.discarding = False
-            if not self.discarding:
-                if len(self.pending) + len(fragment) <= self.maximum:
-                    self.pending.extend(fragment)
-                else:
-                    self.pending.clear()
-                    self.discarding = True
+            if newline < 0:
+                break
+            self.pending.clear()
+            self.discarding = False
+            start = newline + 1
         return objects
 
 
